@@ -17,6 +17,8 @@ import {
 } from '../../../../constants/dataTypes';
 import { OPERATORS } from '../../../../constants/operators';
 import useTenantTimezone from '../../../../hooks/useTenantTimezone';
+import { getMarcPositionRangeLabel, getMarcPositionWidth, isMarcPositionTarget } from '../../helpers/marcFields';
+import { getTransformedValue } from '../../helpers/query';
 import { hasValueOptions, staticBooleanOptions } from '../../helpers/selectOptions';
 import { SelectionContainer } from '../SelectionContainer/SelectionContainer';
 
@@ -121,7 +123,7 @@ export const DataTypeInput = ({
 
   const { tenantTimezone: timezone } = useTenantTimezone();
 
-  const textControl = ({ dataTestId, type = 'text', value: inputValue, textClass }) => {
+  const textControl = ({ dataTestId, type = 'text', value: inputValue, textClass, warning }) => {
     const onKeyDown = (event) => {
       // prevent typing e, +, - in number type
       if (type === 'number' && (event.keyCode === 69 || event.keyCode === 187 || event.keyCode === 189)) {
@@ -137,6 +139,7 @@ export const DataTypeInput = ({
         type={type}
         className={textClass}
         value={inputValue}
+        warning={warning}
         {...rest}
       />
     );
@@ -234,6 +237,38 @@ export const DataTypeInput = ({
       value,
       index,
     );
+
+    if (isMarcPositionTarget(fieldName)) {
+      const width = getMarcPositionWidth(fieldName);
+      const range = getMarcPositionRangeLabel(fieldName);
+      // Comma-splitting only makes sense for in/nin, where the value is a list of position tokens (either
+      // typed as "a,b" or carried as an array from a reopened saved query). For eq/ne the whole value is one
+      // token — splitting it on a comma would wrongly flag a comma that's part of a single value's bytes.
+      const transformedValue = isInRelatedOperator ? getTransformedValue(value) : value;
+      const tokens = Array.isArray(transformedValue) ? transformedValue : [transformedValue];
+      // Don't warn about an untouched value (nothing typed yet) — only check length once there's something
+      // to measure. A real (non-empty) entry is checked even if it's just one of several in/nin tokens.
+      // Pattern operators (contains, starts_with) match substrings within the range, so a value shorter than
+      // the range width is correct and expected — no warning for those.
+      const isPatternOperator = [OPERATORS.CONTAINS, OPERATORS.STARTS_WITH].includes(operator);
+      const hasLengthMismatch = !isPatternOperator && Boolean(value) && tokens.some((token) => String(token ?? '').length !== width);
+      // TextField's `warning` prop gives the mismatch message both its visual treatment and an ARIA
+      // association for free (it renders inside a `role="alert"` live region next to the input), so it
+      // replaces the old second, unassociated warning <div>. The hint below stays unconditional and separate
+      // (proactive guidance vs. a warning that only appears once the value is actually wrong).
+      const warning = hasLengthMismatch
+        ? <FormattedMessage id="ui-plugin-query-builder.marc.position.hint" values={{ width, range }} />
+        : undefined;
+
+      return (
+        <div className={className}>
+          {textControl({ dataTestId: `data-input-text-${testIdPostfix}`, value, warning })}
+          <div className={css.marcPositionHint}>
+            <FormattedMessage id="ui-plugin-query-builder.marc.position.hint" values={{ width, range }} />
+          </div>
+        </div>
+      );
+    }
 
     if (isInRelatedWithOptions) {
       return (

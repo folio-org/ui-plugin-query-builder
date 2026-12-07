@@ -8,18 +8,24 @@ import {
   findMarcPlaceholder,
   getMarcSourcePrefix,
   MARC_TARGETS,
+  isMarcPositionTarget,
+  getMarcPositionWidth,
+  getMarcPositionRangeLabel,
+  isLeaderTag,
+  isPositionEligibleTag,
+  isSamePositionField,
 } from './marcFields';
 
 describe('marcFields helpers', () => {
   describe('parseMarcFieldName', () => {
     it('parses a tag-only field', () => {
-      expect(parseMarcFieldName('marc_245')).toEqual({
+      expect(parseMarcFieldName('marc_245')).toMatchObject({
         sourcePrefix: '', tag: '245', target: MARC_TARGETS.TAG, subfield: null, ind1: null, ind2: null,
       });
     });
 
     it('parses a subfield field', () => {
-      expect(parseMarcFieldName('marc_245_a')).toEqual({
+      expect(parseMarcFieldName('marc_245_a')).toMatchObject({
         sourcePrefix: '', tag: '245', target: MARC_TARGETS.SUBFIELD, subfield: 'a', ind1: null, ind2: null,
       });
     });
@@ -50,7 +56,7 @@ describe('marcFields helpers', () => {
     });
 
     it('parses a whole-field indicator constraint with no subfield (target is the tag)', () => {
-      expect(parseMarcFieldName('marc_245_ind1_0')).toEqual({
+      expect(parseMarcFieldName('marc_245_ind1_0')).toMatchObject({
         sourcePrefix: '', tag: '245', target: MARC_TARGETS.TAG, subfield: null, ind1: '0', ind2: null,
       });
       expect(parseMarcFieldName('marc_245_ind2_1')).toMatchObject({ target: MARC_TARGETS.TAG, ind1: null, ind2: '1' });
@@ -74,6 +80,33 @@ describe('marcFields helpers', () => {
       ['null', null],
     ])('returns null for %s', (_desc, input) => {
       expect(parseMarcFieldName(input)).toBeNull();
+    });
+
+    it.each([
+      ['marc_008_p06', { tag: '008', target: MARC_TARGETS.POSITION, position: 6, endPosition: 6 }],
+      ['marc_008_p35_37', { tag: '008', target: MARC_TARGETS.POSITION, position: 35, endPosition: 37 }],
+      ['marc_006_p00', { tag: '006', target: MARC_TARGETS.POSITION, position: 0, endPosition: 0 }],
+      ['MARC_LDR_P06', { tag: 'ldr', target: MARC_TARGETS.POSITION, position: 6, endPosition: 6 }],
+      ['marc_ldr_p00_04', { tag: 'ldr', target: MARC_TARGETS.POSITION, position: 0, endPosition: 4 }],
+      ['marc_008_p45', { tag: '008', target: MARC_TARGETS.POSITION, position: 45, endPosition: 45 }],
+      ['marc_ldr_p23', { tag: 'ldr', target: MARC_TARGETS.POSITION, position: 23, endPosition: 23 }],
+      ['marc_bib.marc_ldr_p00_04', { sourcePrefix: 'marc_bib.', tag: 'ldr', target: MARC_TARGETS.POSITION, position: 0, endPosition: 4 }],
+      ['marc_008_p99', { tag: '008', target: MARC_TARGETS.POSITION, position: 99, endPosition: 99 }],
+      ['marc_ldr_p99', { tag: 'ldr', target: MARC_TARGETS.POSITION, position: 99, endPosition: 99 }],
+    ])('parses %s', (name, expected) => {
+      expect(parseMarcFieldName(name)).toMatchObject(expected);
+    });
+
+    it.each([
+      'marc_008_p6',
+      'marc_008_p10_05',
+      'marc_008_p06_06',
+      'marc_245_p06',
+      'marc_ldr',
+      'marc_ldr_a',
+      'marc_ldr_ind1',
+    ])('rejects %s', (name) => {
+      expect(parseMarcFieldName(name)).toBeNull();
     });
   });
 
@@ -110,6 +143,26 @@ describe('marcFields helpers', () => {
       ['called with no arguments', undefined],
     ])('returns null for %s', (_desc, parts) => {
       expect(assembleMarcFieldName(parts)).toBeNull();
+    });
+
+    it.each([
+      [{ tag: '008', target: MARC_TARGETS.POSITION, position: 6 }, 'marc_008_p06'],
+      [{ tag: '008', target: MARC_TARGETS.POSITION, position: 35, endPosition: 37 }, 'marc_008_p35_37'],
+      [{ tag: 'ldr', target: MARC_TARGETS.POSITION, position: 0, endPosition: 4 }, 'marc_ldr_p00_04'],
+      [{ sourcePrefix: 'marc_bib.', tag: 'ldr', target: MARC_TARGETS.POSITION, position: 6 }, 'marc_bib.marc_ldr_p06'],
+    ])('assembles %o into %s', (state, expected) => {
+      expect(assembleMarcFieldName(state)).toBe(expected);
+    });
+
+    it.each([
+      { tag: '245', target: MARC_TARGETS.POSITION, position: 6 },
+      { tag: '008', target: MARC_TARGETS.POSITION, position: 100 },
+      { tag: '008', target: MARC_TARGETS.POSITION, position: 6, endPosition: 6 },
+      { tag: '008', target: MARC_TARGETS.POSITION, position: 10, endPosition: 5 },
+      { tag: '00', target: MARC_TARGETS.POSITION, position: 6 },
+      { tag: '00a', target: MARC_TARGETS.POSITION, position: 6 },
+    ])('refuses to assemble %o', (state) => {
+      expect(assembleMarcFieldName(state)).toBeNull();
     });
   });
 
@@ -164,6 +217,10 @@ describe('marcFields helpers', () => {
       ['marc_245_ind1_1_ind2_2', 'MARC 245 ind1=1 ind2=2'],
       ['marc_245_ind1', 'MARC 245 ind1'],
       ['marc_bib.marc_245_a', 'MARC 245$a'],
+      ['marc_008_p06', 'MARC 008/06'],
+      ['marc_008_p35_37', 'MARC 008/35-37'],
+      ['marc_ldr_p06', 'MARC ldr/06'],
+      ['marc_ldr_p00_04', 'MARC ldr/00-04'],
     ])('labels %s as "%s"', (name, label) => {
       expect(getMarcColumnLabel(name)).toBe(label);
     });
@@ -195,6 +252,69 @@ describe('marcFields helpers', () => {
     it('derives the source prefix from the placeholder name', () => {
       expect(getMarcSourcePrefix('marc')).toBe('');
       expect(getMarcSourcePrefix('marc_bib.marc')).toBe('marc_bib.');
+    });
+  });
+
+  describe('isMarcPositionTarget', () => {
+    it('is true for position fields, false otherwise', () => {
+      expect(isMarcPositionTarget('marc_008_p35_37')).toBe(true);
+      expect(isMarcPositionTarget('marc_245_a')).toBe(false);
+      expect(isMarcPositionTarget('')).toBe(false);
+    });
+  });
+
+  describe('getMarcPositionWidth', () => {
+    it('returns the width of a position field, or null for non-position', () => {
+      expect(getMarcPositionWidth('marc_008_p06')).toBe(1);
+      expect(getMarcPositionWidth('marc_008_p35_37')).toBe(3);
+      expect(getMarcPositionWidth('marc_245_a')).toBeNull();
+    });
+  });
+
+  describe('getMarcPositionRangeLabel', () => {
+    it('returns the range label for a position field, or null for non-position', () => {
+      expect(getMarcPositionRangeLabel('marc_008_p06')).toBe('06');
+      expect(getMarcPositionRangeLabel('marc_008_p35_37')).toBe('35-37');
+      expect(getMarcPositionRangeLabel('marc_245_a')).toBeNull();
+    });
+  });
+
+  describe('isLeaderTag', () => {
+    it('matches ldr case-insensitively, trimmed', () => {
+      expect(isLeaderTag('ldr')).toBe(true);
+      expect(isLeaderTag('LDR')).toBe(true);
+      expect(isLeaderTag(' Ldr ')).toBe(true);
+      expect(isLeaderTag('008')).toBe(false);
+      expect(isLeaderTag('')).toBe(false);
+    });
+  });
+
+  describe('isPositionEligibleTag', () => {
+    it('accepts exactly 006, 007, 008, and ldr', () => {
+      expect(isPositionEligibleTag('006')).toBe(true);
+      expect(isPositionEligibleTag('007')).toBe(true);
+      expect(isPositionEligibleTag('008')).toBe(true);
+      expect(isPositionEligibleTag('LDR')).toBe(true);
+    });
+
+    it('rejects other control-field-shaped tags, including 000', () => {
+      expect(isPositionEligibleTag('000')).toBe(false);
+      expect(isPositionEligibleTag('001')).toBe(false);
+      expect(isPositionEligibleTag('009')).toBe(false);
+      expect(isPositionEligibleTag('245')).toBe(false);
+    });
+  });
+
+  describe('isSamePositionField', () => {
+    it('is true for a width change on the same tag', () => {
+      expect(isSamePositionField('marc_008_p06_08', 'marc_008_p06')).toBe(true);
+      expect(isSamePositionField('marc_ldr_p06', 'marc_ldr_p06_08')).toBe(true);
+    });
+
+    it('is false across a different tag, or when either side is not a position field', () => {
+      expect(isSamePositionField('marc_007_p06', 'marc_008_p06')).toBe(false);
+      expect(isSamePositionField('marc_008_p06', 'marc_008')).toBe(false);
+      expect(isSamePositionField('marc_008', 'marc_008_p06')).toBe(false);
     });
   });
 });

@@ -1,4 +1,5 @@
-import { render, fireEvent, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import Intl from '../../../../../test/jest/__mock__/intlProvider.mock';
 import { MarcFieldControl } from './MarcFieldControl';
 
@@ -14,6 +15,11 @@ const setup = (props = {}) => {
 };
 
 const change = (el, value) => fireEvent.change(el, { target: { value } });
+
+const defaultProps = {
+  index: 0,
+  onFieldChange: jest.fn(),
+};
 
 afterEach(cleanup);
 
@@ -241,5 +247,149 @@ describe('MarcFieldControl (subfield-target model)', () => {
       expect(indicator.selectionStart).toBe(0);
       expect(indicator.selectionEnd).toBe(indicator.value.length);
     });
+  });
+});
+
+describe('MarcFieldControl (Tag-box-driven position model)', () => {
+  it('shows Start/End position boxes automatically for 006, 007, and 008, with no checkbox', () => {
+    ['006', '007', '008'].forEach((tag) => {
+      const { unmount } = render(<MarcFieldControl {...defaultProps} />);
+
+      userEvent.type(screen.getByTestId('marc-tag-0'), tag);
+
+      expect(screen.getByTestId('marc-position-from-0')).toBeInTheDocument();
+      expect(screen.getByTestId('marc-position-to-0')).toBeInTheDocument();
+      expect(screen.queryByTestId('marc-leader-0')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('marc-position-toggle-0')).not.toBeInTheDocument();
+      unmount();
+    });
+  });
+
+  it('does not show position boxes, or subfield/indicator boxes, for tag 000', () => {
+    render(<MarcFieldControl {...defaultProps} />);
+
+    userEvent.type(screen.getByTestId('marc-tag-0'), '000');
+
+    expect(screen.queryByTestId('marc-position-from-0')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('marc-subfield-0')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('marc-ind1-0')).not.toBeInTheDocument();
+  });
+
+  it('treats a Tag value of ldr as the Leader: hides subfield/indicator, shows position boxes, normalizes case on blur', () => {
+    render(<MarcFieldControl {...defaultProps} />);
+    const tagInput = screen.getByTestId('marc-tag-0');
+
+    userEvent.type(tagInput, 'ldr');
+    expect(screen.getByTestId('marc-position-from-0')).toBeInTheDocument();
+    expect(screen.queryByTestId('marc-subfield-0')).not.toBeInTheDocument();
+
+    fireEvent.blur(tagInput);
+    expect(tagInput).toHaveValue('LDR');
+  });
+
+  it('pads a single-digit position to 2 digits on blur', () => {
+    render(<MarcFieldControl {...defaultProps} />);
+
+    userEvent.type(screen.getByTestId('marc-tag-0'), '008');
+    const fromInput = screen.getByTestId('marc-position-from-0');
+
+    userEvent.type(fromInput, '6');
+    fireEvent.blur(fromInput);
+    expect(fromInput).toHaveValue('06');
+  });
+
+  it('shows "Enter a start position" when End is filled but Start is empty, and does not silently build a whole-tag query', () => {
+    const { onFieldChange } = setup();
+
+    userEvent.type(screen.getByTestId('marc-tag-0'), '008');
+    userEvent.type(screen.getByTestId('marc-position-to-0'), '08');
+
+    expect(screen.getByText('ui-plugin-query-builder.marc.validation.positionStart')).toBeInTheDocument();
+    // Start empty + End filled is an incomplete range, not a whole-tag query -- must not become marc_008.
+    expect(onFieldChange).toHaveBeenLastCalledWith('');
+  });
+
+  it('shows "Enter an end after the start" for a reversed or equal range', () => {
+    render(<MarcFieldControl {...defaultProps} />);
+
+    userEvent.type(screen.getByTestId('marc-tag-0'), '008');
+    userEvent.type(screen.getByTestId('marc-position-from-0'), '10');
+    userEvent.type(screen.getByTestId('marc-position-to-0'), '05');
+
+    expect(screen.getByText('ui-plugin-query-builder.marc.validation.positionRange')).toBeInTheDocument();
+  });
+
+  it('shows "Enter an end after the start" for an equal-width range too, not just a reversed one', () => {
+    render(<MarcFieldControl {...defaultProps} />);
+
+    userEvent.type(screen.getByTestId('marc-tag-0'), '008');
+    userEvent.type(screen.getByTestId('marc-position-from-0'), '06');
+    userEvent.type(screen.getByTestId('marc-position-to-0'), '06'); // equal, not reversed
+
+    expect(screen.getByText('ui-plugin-query-builder.marc.validation.positionRange')).toBeInTheDocument();
+  });
+
+  it('flags a non-digit position value immediately, without waiting for blur', () => {
+    render(<MarcFieldControl {...defaultProps} />);
+
+    userEvent.type(screen.getByTestId('marc-tag-0'), '008');
+    const fromInput = screen.getByTestId('marc-position-from-0');
+
+    userEvent.type(fromInput, '#');
+
+    expect(fromInput).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText('ui-plugin-query-builder.marc.validation.position')).toBeInTheDocument();
+  });
+
+  it('keeps Start/End values when switching between position-eligible tags', () => {
+    render(<MarcFieldControl {...defaultProps} />);
+
+    userEvent.type(screen.getByTestId('marc-tag-0'), '006');
+    userEvent.type(screen.getByTestId('marc-position-from-0'), '09');
+
+    const tagInput = screen.getByTestId('marc-tag-0');
+
+    userEvent.clear(tagInput);
+    userEvent.type(tagInput, '007');
+
+    expect(screen.getByTestId('marc-position-from-0')).toHaveValue('09');
+  });
+
+  it('round-trips a saved Leader position field name, redisplaying LDR in the Tag box', () => {
+    render(<MarcFieldControl {...defaultProps} value="marc_ldr_p06" />);
+
+    expect(screen.getByTestId('marc-tag-0')).toHaveValue('LDR');
+    expect(screen.getByTestId('marc-position-from-0')).toHaveValue('06');
+  });
+
+  it('does not destroy a round-tripped position field outside the position-eligible allow-list on a plain focus+blur of the Tag box', () => {
+    // marc_001_p06 is a position field name on tag 001 -- a valid 3-digit control-field tag per
+    // isControlFieldTag, but outside the UI's position-eligible allow-list ({006,007,008,ldr}), so the
+    // Start/End boxes stay hidden for it. The grammar still accepts it (the spec's non-goals require a
+    // saved query referencing it to round-trip), so focusing and leaving the Tag box without editing it must
+    // not clear the (hidden) position state and silently re-emit marc_001 in its place.
+    const { onFieldChange } = setup({ value: 'marc_001_p06' });
+    const tagInput = screen.getByTestId('marc-tag-0');
+
+    expect(tagInput).toHaveValue('001');
+    expect(screen.queryByTestId('marc-position-from-0')).not.toBeInTheDocument();
+
+    fireEvent.focus(tagInput);
+    fireEvent.blur(tagInput);
+
+    expect(onFieldChange).not.toHaveBeenCalled();
+  });
+
+  it('round-trips and re-emits a Leader position field name with a composite source prefix', () => {
+    const onFieldChange = jest.fn();
+
+    render(<MarcFieldControl index={0} onFieldChange={onFieldChange} sourcePrefix="marc_bib." value="marc_bib.marc_ldr_p06" />);
+
+    expect(screen.getByTestId('marc-tag-0')).toHaveValue('LDR');
+    expect(screen.getByTestId('marc-position-from-0')).toHaveValue('06');
+
+    // Confirms buildFieldName (not just toDraft's initial parse) also carries the prefix through.
+    userEvent.type(screen.getByTestId('marc-position-to-0'), '08');
+    expect(onFieldChange).toHaveBeenLastCalledWith('marc_bib.marc_ldr_p06_08');
   });
 });

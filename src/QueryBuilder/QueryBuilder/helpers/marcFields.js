@@ -36,7 +36,19 @@ export const MARC_TARGETS = {
   SUBFIELD: 'subfield',
   IND1: 'ind1',
   IND2: 'ind2',
+  POSITION: 'position',
 };
+
+// The special tag for the MARC Leader (instead of a 3-digit numeric tag).
+export const MARC_LEADER_TAG = 'ldr';
+
+// Position-eligible tags are narrower than isControlFieldTag — only 006/007/008/Leader are exercised
+// by the TestRail acceptance cases; isControlFieldTag remains the broader check for subfield/indicator suppression.
+export const MARC_POSITION_CONTROL_TAGS = ['006', '007', '008'];
+
+export const isLeaderTag = (tag) => typeof tag === 'string' && tag.trim().toLowerCase() === MARC_LEADER_TAG;
+
+export const isPositionEligibleTag = (tag) => isLeaderTag(tag) || MARC_POSITION_CONTROL_TAGS.includes(tag);
 
 const TAG = String.raw`\d{3}`;
 const SUBFIELD = '[a-z0-9]';
@@ -52,7 +64,31 @@ const buildIndicatorTarget = (groups, base) => {
   return { ...base, target: targetKey, [constraintKey]: groups.val.toLowerCase() };
 };
 
+// Position-target form (marc_008_p06 or marc_ldr_p00_04): control field or leader at specific byte positions.
+const buildPosition = (groups, base) => {
+  const tag = groups.tag.toLowerCase();
+
+  // Only valid for control fields (00X) or leader (ldr)
+  if (tag !== MARC_LEADER_TAG && !isControlFieldTag(tag)) {
+    return null;
+  }
+
+  const start = parseInt(groups.start, 10);
+  const end = groups.end ? parseInt(groups.end, 10) : start;
+
+  // If end is specified, it must be strictly greater than start (rejects equal or reversed)
+  if (groups.end && end <= start) {
+    return null;
+  }
+
+  return { ...base, tag, target: MARC_TARGETS.POSITION, position: start, endPosition: end };
+};
+
 const PATTERNS = [
+  {
+    re: new RegExp(`^marc_(?<tag>${TAG}|${MARC_LEADER_TAG})_p(?<start>\\d{2})(?:_(?<end>\\d{2}))?$`, 'i'),
+    build: buildPosition,
+  },
   {
     re: new RegExp(`^marc_(?<tag>${TAG})$`, 'i'),
     build: (groups, base) => ({ ...base, target: MARC_TARGETS.TAG }),
@@ -122,8 +158,8 @@ const isPlainTag = (parsed) => (
 
 /**
  * Parse a MARC field name into picker state, or null if it isn't a MARC field name.
- * Shape: { sourcePrefix, tag, target, subfield, ind1, ind2 } where ind1/ind2 are constraint values (or null),
- * and for an indicator target the targeted indicator carries no value.
+ * Shape: { sourcePrefix, tag, target, subfield, ind1, ind2, position, endPosition } where ind1/ind2 are constraint values (or null),
+ * and for an indicator target the targeted indicator carries no value. position/endPosition are only set for POSITION targets.
  */
 export function parseMarcFieldName(name) {
   if (typeof name !== 'string') return null;
@@ -139,11 +175,14 @@ export function parseMarcFieldName(name) {
   if (!hit) return null;
 
   const groups = hit.match.groups;
-  const result = hit.build(groups, { sourcePrefix, tag: groups.tag, subfield: null, ind1: null, ind2: null });
+  const result = hit.build(groups, {
+    sourcePrefix, tag: groups.tag, subfield: null, ind1: null, ind2: null, position: null, endPosition: null,
+  });
 
   // Control fields (00X) have no subfields or indicators — only the bare tag is valid, so reject any subfield or
   // indicator form on a control tag (marc_008_a, marc_008_ind1, marc_008_ind1_0). Keeps the grammar authoritative.
-  if (result && isControlFieldTag(result.tag) && !isPlainTag(result)) {
+  // Exception: position targets are allowed on control fields.
+  if (result && isControlFieldTag(result.tag) && result.target !== MARC_TARGETS.POSITION && !isPlainTag(result)) {
     return null;
   }
 
@@ -160,15 +199,36 @@ export const isMarcIndicatorTarget = (name) => {
   return target === MARC_TARGETS.IND1 || target === MARC_TARGETS.IND2;
 };
 
+// Format a position/endPosition pair as "06" or "35-37" (for labels/display). Defined ahead of
+// getMarcColumnLabel, which is the first caller below.
+const formatPositionRange = (position, endPosition) => {
+  const start = String(position).padStart(2, '0');
+
+  if (endPosition === position) {
+    return start;
+  }
+  const end = String(endPosition).padStart(2, '0');
+
+  return `${start}-${end}`;
+};
+
 // Human-readable column/header label for a MARC field name, e.g. "MARC 245 ind1=0", "MARC 245$a",
-// "MARC 245 ind1=1 $a", "MARC 245 ind1" — mirrors the backend's MarcFieldName label. Returns the raw name if it
+// "MARC 245 ind1=1 $a", "MARC 245 ind1", "MARC 008/06", "MARC ldr/00-04" — mirrors the backend's MarcFieldName label. Returns the raw name if it
 // isn't a MARC field.
 export const getMarcColumnLabel = (name) => {
   const parsed = parseMarcFieldName(name);
 
   if (!parsed) return name;
 
-  const { tag, target, subfield, ind1, ind2 } = parsed;
+  const { tag, target, subfield, ind1, ind2, position, endPosition } = parsed;
+
+  // Position target: "MARC 008/06" or "MARC ldr/00-04"
+  if (target === MARC_TARGETS.POSITION) {
+    const rangeStr = formatPositionRange(position, endPosition);
+
+    return `MARC ${tag}/${rangeStr}`;
+  }
+
   const hasConstraint = ind1 !== null || ind2 !== null;
   let label = `MARC ${tag}`;
 
@@ -199,6 +259,57 @@ const isValidIndicatorValue = (value) => (
 
 const indicatorConstraint = (position, value) => (value === null ? '' : `_ind${position}_${value}`);
 
+// Format a position/endPosition pair as "06" or "35_37" (for field names/assembly).
+const formatPositionRangeForName = (position, endPosition) => {
+  const start = String(position).padStart(2, '0');
+
+  if (endPosition === position) {
+    return start;
+  }
+  const end = String(endPosition).padStart(2, '0');
+
+  return `${start}_${end}`;
+};
+
+// Build a position field name, or null if invalid.
+//
+// Note on the parse/assemble asymmetry for a single position: parseMarcFieldName fills endPosition with
+// position itself when the saved name had no range (e.g. marc_008_p06 parses to position: 6, endPosition: 6).
+// This function does NOT accept that round-tripped shape back — an explicit endPosition === position is
+// rejected below (endPosition <= position), not collapsed into a single-position name. That's intentional: it
+// keeps exactly one spelling for "single position" (no range suffix) and forces callers to omit endPosition
+// entirely to get it, rather than passing it equal to position. So
+// assembleMarcFieldName(parseMarcFieldName('marc_008_p06')) returns null, by design — a future reader
+// shouldn't mistake that for a bug.
+const buildPositionFieldName = ({ sourcePrefix = '', tag, position, endPosition }) => {
+  // Only valid for control fields (00X) or leader. isControlFieldTag alone only checks a '00' prefix, which
+  // would also accept a malformed tag like '00' (2 chars) or '00a' — require the full 3-digit tag too, so a
+  // field name is only ever built from a tag parseMarcFieldName can read back.
+  if (tag !== MARC_LEADER_TAG && !(/^\d{3}$/.test(tag ?? '') && isControlFieldTag(tag))) {
+    return null;
+  }
+
+  // Position must be an integer 0–99
+  if (!Number.isInteger(position) || position < 0 || position > 99) {
+    return null;
+  }
+
+  // If endPosition is given, it must be an integer 0–99 strictly greater than position
+  if (endPosition !== null && endPosition !== undefined) {
+    if (!Number.isInteger(endPosition) || endPosition < 0 || endPosition > 99 || endPosition <= position) {
+      return null;
+    }
+    const rangeStr = formatPositionRangeForName(position, endPosition);
+
+    return `${sourcePrefix}marc_${tag}_p${rangeStr}`;
+  }
+
+  // Single position
+  const posStr = String(position).padStart(2, '0');
+
+  return `${sourcePrefix}marc_${tag}_p${posStr}`;
+};
+
 // Builds the part of the field name after `marc_<tag>` for each target, or null if the state is invalid for that
 // target. Kept as a lookup so assembleMarcFieldName stays flat.
 const SUFFIX_BUILDERS = {
@@ -216,7 +327,12 @@ const SUFFIX_BUILDERS = {
 /**
  * Assemble a canonical MARC field name from picker state, or null if the state isn't complete enough to be valid.
  */
-export function assembleMarcFieldName({ sourcePrefix = '', tag, target, subfield, ind1, ind2 } = {}) {
+export function assembleMarcFieldName({ sourcePrefix = '', tag, target, subfield, ind1, ind2, position, endPosition } = {}) {
+  // Position target is handled separately and can have 'ldr' as tag, so check it first.
+  if (target === MARC_TARGETS.POSITION) {
+    return buildPositionFieldName({ sourcePrefix, tag, position, endPosition });
+  }
+
   if (!/^\d{3}$/.test(tag ?? '')) return null;
 
   // Control fields (00X) are only valid as the bare tag. Ignore any (possibly stale) subfield/indicator state —
@@ -238,3 +354,47 @@ export function assembleMarcFieldName({ sourcePrefix = '', tag, target, subfield
 
   return suffix === null ? null : `${sourcePrefix}marc_${tag}${suffix}`;
 }
+
+// True when the field name targets a byte position (as opposed to a subfield, indicator, or the whole tag).
+export const isMarcPositionTarget = (name) => {
+  const target = parseMarcFieldName(name)?.target;
+
+  return target === MARC_TARGETS.POSITION;
+};
+
+// The width of a position target (endPosition - position + 1), or null for non-position fields.
+export const getMarcPositionWidth = (name) => {
+  const parsed = parseMarcFieldName(name);
+
+  if (!parsed || parsed.target !== MARC_TARGETS.POSITION) {
+    return null;
+  }
+
+  return parsed.endPosition - parsed.position + 1;
+};
+
+// The range label (bare "06" or "35-37") for a position target, or null for non-position fields.
+export const getMarcPositionRangeLabel = (name) => {
+  const parsed = parseMarcFieldName(name);
+
+  if (!parsed || parsed.target !== MARC_TARGETS.POSITION) {
+    return null;
+  }
+
+  return formatPositionRange(parsed.position, parsed.endPosition);
+};
+
+// True when both field names are position targets on the same tag, allowing a width change (narrowing/
+// widening a range, or toggling single <-> range) to be recognized as distinct from a genuine field switch.
+// No restriction on which tags are involved — it works for any tag the grammar accepts as a position target,
+// not just the UI's position-eligible allow-list ({006,007,008,ldr}; see isPositionEligibleTag).
+export const isSamePositionField = (name, previousName) => {
+  const parsed = parseMarcFieldName(name);
+  const previousParsed = parseMarcFieldName(previousName);
+
+  return Boolean(
+    parsed?.target === MARC_TARGETS.POSITION
+      && previousParsed?.target === MARC_TARGETS.POSITION
+      && parsed.tag === previousParsed.tag,
+  );
+};
