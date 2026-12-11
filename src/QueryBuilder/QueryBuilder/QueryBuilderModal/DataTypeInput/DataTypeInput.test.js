@@ -485,12 +485,6 @@ describe('DataTypeInput with organization Pluggable', () => {
 });
 
 describe('DataTypeInput MARC position controls', () => {
-  // This repo's react-intl mock (test/jest/__mock__/reactItl.mock.js) replaces FormattedMessage with a
-  // jest.fn that renders the bare translation id as text and ignores `values` entirely (see also
-  // RepeatableFields.test.js and ViewerHeadline.test.js, which assert against raw ids for the same reason).
-  // So presence/absence of the hint/warning is asserted against that rendered id text, and the ICU
-  // `values` (width/range) actually fed to the message are asserted by inspecting the mock's call args,
-  // since no resolved English text ever reaches the DOM under this mock.
   const HINT_ID = 'ui-plugin-query-builder.marc.position.hint';
 
   const hintCallsFor = () => FormattedMessage.mock.calls
@@ -545,10 +539,6 @@ describe('DataTypeInput MARC position controls', () => {
     expect(hintCallsFor()).toEqual([]);
   });
 
-  // The mismatch message is passed to TextField's own `warning` prop rather than a second, hand-rolled
-  // warning <div> — TextField renders it inside a `role="alert"` live region next to the input, which gives
-  // it an ARIA association for free. That region is always present in the DOM (even empty), so presence of
-  // the warning is asserted by its text content, not by a custom testid/class.
   it('warns when a single value is the wrong length for the range', () => {
     const { getByRole, queryByTestId } = renderDataTypeInput({
       fieldName: 'marc_008_p35_37',

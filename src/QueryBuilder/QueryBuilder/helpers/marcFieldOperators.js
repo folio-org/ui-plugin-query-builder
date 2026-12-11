@@ -9,8 +9,6 @@ const RANGE_POSITION_OPERATORS = [
 // Operator set for a MARC field, derived from its name. A single-position (width 1) target holds a byte value
 // from the field, an indicator target holds a coded value (blank or 0-9), so both behave like discrete/fixed
 // fields -- eq/ne/in/nin/empty; a subfield or whole-tag target is free text -- eq/ne/contains/starts_with/empty;
-// a position range (width > 1) gets both discrete and free-text operators -- eq/ne/in/nin/contains/starts_with/
-// empty. (Indicators drop empty: a coded position is never absent; position and subfield/tag targets keep it.)
 export const getMarcOperators = (fieldName) => {
   // No valid field yet (the MARC control emits '' while the tag is incomplete/invalid): no operators, which
   // collapses both the operator and value cells until a complete field name is built.

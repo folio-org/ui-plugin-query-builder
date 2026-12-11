@@ -153,10 +153,7 @@ const unescapeRegex = (value) => {
   return value?.replace(cleanerRegex, '').replace(/\\(.)/g, '$1');
 };
 
-// The UI always displays/stores a blank MARC byte as '\', matching the indicator-blank convention elsewhere
-// in this file. The backend expects a literal '#' per blank byte instead. These two helpers convert a MARC
-// position field's value between the two forms, leaving a non-string/array value (and every other field)
-// untouched. The value can be a plain string or (for a saved/loaded in/nin row) an array of strings.
+// The UI always displays/stores a blank MARC byte as '\', matching the indicator-blank convention elsewhere in this file.
 const toPositionStorageValue = (value) => {
   if (typeof value === 'string') {
     return value.replace(/\\/g, '#');

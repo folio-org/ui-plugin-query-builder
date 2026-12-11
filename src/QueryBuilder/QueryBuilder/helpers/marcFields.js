@@ -197,8 +197,7 @@ export const isMarcIndicatorTarget = (name) => {
   return target === MARC_TARGETS.IND1 || target === MARC_TARGETS.IND2;
 };
 
-// Format a position/endPosition pair as "06" or "35-37" (for labels/display). Defined ahead of
-// getMarcColumnLabel, which is the first caller below.
+// Format a position/endPosition pair as "06" or "35-37" (for labels/display).
 const formatPositionRange = (position, endPosition) => {
   const start = String(position).padStart(2, '0');
 
@@ -270,19 +269,8 @@ const formatPositionRangeForName = (position, endPosition) => {
 };
 
 // Build a position field name, or null if invalid.
-//
-// Note on the parse/assemble asymmetry for a single position: parseMarcFieldName fills endPosition with
-// position itself when the saved name had no range (e.g. marc_008_p06 parses to position: 6, endPosition: 6).
-// This function does NOT accept that round-tripped shape back — an explicit endPosition === position is
-// rejected below (endPosition <= position), not collapsed into a single-position name. That's intentional: it
-// keeps exactly one spelling for "single position" (no range suffix) and forces callers to omit endPosition
-// entirely to get it, rather than passing it equal to position. So
-// assembleMarcFieldName(parseMarcFieldName('marc_008_p06')) returns null, by design — a future reader
-// shouldn't mistake that for a bug.
 const buildPositionFieldName = ({ sourcePrefix = '', tag, position, endPosition }) => {
-  // Only valid for control fields (00X) or leader. isControlFieldTag alone only checks a '00' prefix, which
-  // would also accept a malformed tag like '00' (2 chars) or '00a' — require the full 3-digit tag too, so a
-  // field name is only ever built from a tag parseMarcFieldName can read back.
+  // Only valid for control fields (00X) or leader.
   if (tag !== MARC_LEADER_TAG && !(/^\d{3}$/.test(tag ?? '') && isControlFieldTag(tag))) {
     return null;
   }
@@ -382,10 +370,6 @@ export const getMarcPositionRangeLabel = (name) => {
   return formatPositionRange(parsed.position, parsed.endPosition);
 };
 
-// True when both field names are position targets on the same tag, allowing a width change (narrowing/
-// widening a range, or toggling single <-> range) to be recognized as distinct from a genuine field switch.
-// No restriction on which tags are involved — it works for any tag the grammar accepts as a position target,
-// not just the UI's position-eligible allow-list ({006,007,008,ldr}; see isPositionEligibleTag).
 export const isSamePositionField = (name, previousName) => {
   const parsed = parseMarcFieldName(name);
   const previousParsed = parseMarcFieldName(previousName);
