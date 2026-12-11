@@ -92,7 +92,13 @@
   "marc.subfield": "Subfield",
   "marc.ind1Filter": "Indicator 1",
   "marc.ind2Filter": "Indicator 2",
+  "marc.position.start": "Start position",
+  "marc.position.end": "End position",
+  "marc.position.hint": "{width, plural, one {Position {range} needs 1 character} other {Positions {range} need {width} characters}} (use \\ for each blank position)",
   "marc.validation.tag": "Enter a 3-digit tag",
   "marc.validation.subfield": "Enter a-z or 0-9",
-  "marc.validation.indicator": "Enter a-z, 0-9, or \\ for blank"
+  "marc.validation.indicator": "Enter a-z, 0-9, or \\ for blank",
+  "marc.validation.position": "Enter a position from 00 to 99",
+  "marc.validation.positionRange": "Enter an end after the start",
+  "marc.validation.positionStart": "Enter a start position"
 }

@@ -1,3 +1,5 @@
+@import "@folio/stripes-components/lib/variables.css";
+
 .LoaderTitle {
     display: inline;
 }
@@ -21,4 +23,15 @@ input.NumberInput[type=number] {
 :global(#results-viewer-table [role="gridcell"]) {
     align-items: flex-start;
     white-space: pre-wrap;
+}
+
+/* Byte-count hint shown under a MARC control-field or Leader position value. Uses --color-text-p2
+ * (stripes-components' secondary-text token, rgba(0 0 0 / 62%), ~6.2:1 contrast on white) rather than
+ * --secondary (#999, ~2.8:1 on white, fails WCAG AA for small text). The length-mismatch warning is rendered
+ * through TextField's own `warning` prop instead (see DataTypeInput.js), which supplies its own accessible
+ * styling, so no separate warning color token is needed here. */
+.marcPositionHint {
+    font-size: var(--font-size-small);
+    margin-top: 4px;
+    color: var(--color-text-p2);
 }

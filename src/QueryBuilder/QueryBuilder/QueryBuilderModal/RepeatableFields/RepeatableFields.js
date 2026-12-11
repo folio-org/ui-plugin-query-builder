@@ -31,6 +31,7 @@ import {
 import {
   findMarcPlaceholder,
   getMarcSourcePrefix,
+  isSamePositionField,
   MARC_DATA_TYPE,
   MARC_FIELD_SENTINEL,
   MARC_VALUE_DATA_TYPE,
@@ -65,15 +66,44 @@ export const enterMarcFieldMode = (item) => ({
 
 // Applies a MARC field selection to a row: sets the assembled field name and attaches its operator set.
 export const applyMarcFieldChange = ({ item, name, intl }) => {
+  const fieldCell = item[COLUMN_KEYS.FIELD];
+  const previousName = fieldCell.current;
+  // Remembers the last complete (non-blank) field name across a mid-edit blip (MarcFieldControl emits ''
+  // while e.g. retyping a position's End box through a momentarily invalid range, or retyping the Tag box
+  // toward a new value) -- unlike `current`, this is never overwritten with '', so a blip's eventual
+  // recovery can still be compared against the field it started from, even across several blank keystrokes.
+  const lastCompleteName = previousName !== '' ? previousName : (fieldCell.lastCompleteName ?? '');
+
+  // MarcFieldControl emits '' for an incomplete/mid-edit state (an unfinished tag, or a position range
+  // that's momentarily End <= Start) -- every call here comes from the same control instance (see
+  // handleMarcFieldChange), so '' is never a deliberate field switch, just a keystroke that hasn't settled
+  // yet. Hide the Operator/Value cells (via the falsy field name, same mechanism as always) but leave
+  // Operator and Value untouched so they're still there once the field becomes valid again.
+  if (name === '') {
+    return {
+      ...item,
+      [COLUMN_KEYS.FIELD]: {
+        ...fieldCell, current: name, lastCompleteName, isMarc: true, dataType: MARC_VALUE_DATA_TYPE,
+      },
+      [COLUMN_KEYS.OPERATOR]: { ...item[COLUMN_KEYS.OPERATOR], options: [] },
+    };
+  }
+
   const options = getOperatorOptions({ dataType: DATA_TYPES.MarcType, fieldName: name, intl });
   const operatorStillValid = options.some((option) => option.value === item[COLUMN_KEYS.OPERATOR].current);
-  const fieldChanged = name !== item[COLUMN_KEYS.FIELD].current;
+  // Only a same-tag position-range width adjustment (recovering from a blip or not) skips the normal
+  // field-switch reset -- isSamePositionField is false for any non-position target, so a genuine switch
+  // between two unrelated MARC fields (even one reached by retyping the Tag box through a blank
+  // intermediate state) still resets exactly as it always has.
+  const isWidthAdjustment = isSamePositionField(name, lastCompleteName);
+  const shouldResetValue = name !== lastCompleteName && !isWidthAdjustment;
 
   return {
     ...item,
     [COLUMN_KEYS.FIELD]: {
-      ...item[COLUMN_KEYS.FIELD],
+      ...fieldCell,
       current: name,
+      lastCompleteName: name,
       isMarc: true,
       dataType: MARC_VALUE_DATA_TYPE,
     },
@@ -82,7 +112,7 @@ export const applyMarcFieldChange = ({ item, name, intl }) => {
       options,
       current: operatorStillValid ? item[COLUMN_KEYS.OPERATOR].current : '',
     },
-    [COLUMN_KEYS.VALUE]: fieldChanged
+    [COLUMN_KEYS.VALUE]: (shouldResetValue || !operatorStillValid)
       ? { options: undefined, source: undefined, valueSourceApi: undefined, current: '' }
       : item[COLUMN_KEYS.VALUE],
   };

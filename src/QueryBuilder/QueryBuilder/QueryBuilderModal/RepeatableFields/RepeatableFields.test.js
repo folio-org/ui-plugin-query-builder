@@ -12,7 +12,7 @@ import {
 import { attachRowIds, sourceTemplate, getFieldOptions } from '../../helpers/selectOptions';
 import { COLUMN_KEYS } from '../../../../constants/columnKeys';
 import { OPERATORS } from '../../../../constants/operators';
-import { MARC_DATA_TYPE } from '../../helpers/marcFields';
+import { MARC_DATA_TYPE, MARC_VALUE_DATA_TYPE } from '../../helpers/marcFields';
 
 jest.mock('../../../../hooks/useTenantTimezone', () => jest.fn(() => ({ tenantTimezone: 'UTC' })));
 
@@ -128,6 +128,112 @@ describe('applyMarcFieldChange', () => {
 
     expect(result[COLUMN_KEYS.VALUE].current).toBe('Shakespeare');
   });
+
+  it('keeps Value when a position field widens/narrows on the same tag and the operator stays valid', () => {
+    const item = {
+      [COLUMN_KEYS.FIELD]: { current: 'marc_008_p06', isMarc: true, dataType: MARC_VALUE_DATA_TYPE },
+      [COLUMN_KEYS.OPERATOR]: { options: [], current: OPERATORS.IN },
+      [COLUMN_KEYS.VALUE]: { current: 'a' },
+    };
+
+    const result = applyMarcFieldChange({ item, name: 'marc_008_p06_08', intl: marcIntl });
+
+    expect(result[COLUMN_KEYS.VALUE].current).toBe('a');
+  });
+
+  it('still resets Value on a genuine field switch even between two position fields', () => {
+    const item = {
+      [COLUMN_KEYS.FIELD]: { current: 'marc_008_p06', isMarc: true, dataType: MARC_VALUE_DATA_TYPE },
+      [COLUMN_KEYS.OPERATOR]: { options: [], current: OPERATORS.IN },
+      [COLUMN_KEYS.VALUE]: { current: 'a' },
+    };
+
+    const result = applyMarcFieldChange({ item, name: 'marc_007_p06', intl: marcIntl });
+
+    expect(result[COLUMN_KEYS.VALUE].current).toBe('');
+  });
+
+  it('resets both Operator and Value when narrowing to a single position invalidates the current operator', () => {
+    const item = {
+      [COLUMN_KEYS.FIELD]: { current: 'marc_008_p06_08', isMarc: true, dataType: MARC_VALUE_DATA_TYPE },
+      [COLUMN_KEYS.OPERATOR]: { options: [], current: OPERATORS.CONTAINS },
+      [COLUMN_KEYS.VALUE]: { current: 'a' },
+    };
+
+    const result = applyMarcFieldChange({ item, name: 'marc_008_p06', intl: marcIntl });
+
+    expect(result[COLUMN_KEYS.OPERATOR].current).toBe('');
+    expect(result[COLUMN_KEYS.VALUE].current).toBe('');
+  });
+
+  it('keeps Operator and Value (just clearing operator options) through a mid-edit blip where the name becomes \'\'', () => {
+    const item = {
+      [COLUMN_KEYS.FIELD]: { current: 'marc_008_p06_08', isMarc: true, dataType: MARC_VALUE_DATA_TYPE },
+      [COLUMN_KEYS.OPERATOR]: { options: ['stale'], current: OPERATORS.IN },
+      [COLUMN_KEYS.VALUE]: { current: 'a' },
+    };
+
+    // MarcFieldControl emits '' momentarily (e.g. End briefly <= Start while typing a second End digit) --
+    // this must not be treated as a deliberate field switch.
+    const result = applyMarcFieldChange({ item, name: '', intl: marcIntl });
+
+    expect(result[COLUMN_KEYS.FIELD].current).toBe('');
+    expect(result[COLUMN_KEYS.OPERATOR].current).toBe(OPERATORS.IN);
+    expect(result[COLUMN_KEYS.OPERATOR].options).toEqual([]);
+    expect(result[COLUMN_KEYS.VALUE].current).toBe('a');
+  });
+
+  it('keeps Value after recovering from a mid-edit blip to a valid name on the same tag with a still-valid operator', () => {
+    const item = {
+      [COLUMN_KEYS.FIELD]: { current: 'marc_008_p06_08', isMarc: true, dataType: MARC_VALUE_DATA_TYPE },
+      [COLUMN_KEYS.OPERATOR]: { options: [], current: OPERATORS.IN },
+      [COLUMN_KEYS.VALUE]: { current: 'a' },
+    };
+
+    const blip = applyMarcFieldChange({ item, name: '', intl: marcIntl });
+    const recovered = applyMarcFieldChange({ item: blip, name: 'marc_008_p06_08', intl: marcIntl });
+
+    expect(recovered[COLUMN_KEYS.OPERATOR].current).toBe(OPERATORS.IN);
+    expect(recovered[COLUMN_KEYS.VALUE].current).toBe('a');
+  });
+
+  it('keeps Value through a same-tag position width adjustment that passes through a blank intermediate', () => {
+    // Regression guard for the fix's intended case: unlike the previous test (same name on both sides of the
+    // blip), the name here actually changes across the blip (p06 -> p06_08) -- this is the genuine width
+    // adjustment that must still be recognized via lastCompleteName, not just a same-name round-trip.
+    const item = {
+      [COLUMN_KEYS.FIELD]: { current: 'marc_008_p06', isMarc: true, dataType: MARC_VALUE_DATA_TYPE },
+      [COLUMN_KEYS.OPERATOR]: { options: [], current: OPERATORS.IN },
+      [COLUMN_KEYS.VALUE]: { current: 'a' },
+    };
+
+    const blip = applyMarcFieldChange({ item, name: '', intl: marcIntl });
+    const result = applyMarcFieldChange({ item: blip, name: 'marc_008_p06_08', intl: marcIntl });
+
+    expect(result[COLUMN_KEYS.FIELD].current).toBe('marc_008_p06_08');
+    expect(result[COLUMN_KEYS.OPERATOR].current).toBe(OPERATORS.IN);
+    expect(result[COLUMN_KEYS.VALUE].current).toBe('a');
+  });
+
+  it('resets Value when retyping the Tag box through blank intermediates lands on a different field (regression)', () => {
+    // Reproduces the review's empirical regression: mid-tag retyping toward a wholly different field also
+    // passes through '' (same mechanism as a position-range blip), but it must NOT be treated as a width
+    // adjustment -- the stale Value from the old field must not survive onto the new one.
+    const item = {
+      [COLUMN_KEYS.FIELD]: { current: 'marc_100_a', isMarc: true, dataType: MARC_VALUE_DATA_TYPE },
+      [COLUMN_KEYS.OPERATOR]: { options: [], current: OPERATORS.CONTAINS },
+      [COLUMN_KEYS.VALUE]: { current: 'Smith' },
+    };
+
+    const sequence = ['', '', 'marc_600_a'];
+    const result = sequence.reduce(
+      (currentItem, name) => applyMarcFieldChange({ item: currentItem, name, intl: marcIntl }),
+      item,
+    );
+
+    expect(result[COLUMN_KEYS.FIELD].current).toBe('marc_600_a');
+    expect(result[COLUMN_KEYS.VALUE].current).toBe('');
+  });
 });
 
 describe('enterMarcFieldMode', () => {
@@ -204,6 +310,30 @@ describe('RepeatableFields MARC wiring', () => {
     fireEvent.change(screen.getByTestId('marc-subfield-0'), { target: { value: 'a' } });
 
     expect(await screen.findByTestId('operator-option-0')).toBeInTheDocument();
+  });
+
+  it('keeps Operator and Value through a real End-box keystroke sequence that transiently invalidates the field name', async () => {
+    renderRepeatableFields();
+
+    await userEvent.click(await screen.findByText('ui-plugin-query-builder.control.selection.placeholder'));
+    await userEvent.click(await screen.findByText('MARC bibliographic'));
+
+    fireEvent.change(await screen.findByTestId('marc-tag-0'), { target: { value: '008' } });
+    fireEvent.change(screen.getByTestId('marc-position-from-0'), { target: { value: '06' } });
+
+    fireEvent.change(await screen.findByTestId('operator-option-0'), { target: { value: OPERATORS.IN } });
+    fireEvent.change(await screen.findByTestId('input-value-0'), { target: { value: 'a' } });
+
+    expect(screen.getByTestId('operator-option-0').value).toBe(OPERATORS.IN);
+    expect(screen.getByTestId('input-value-0').value).toBe('a');
+
+    // Type "08" into End one keystroke at a time: the first keystroke ("0") makes End (0) <= Start (6), a
+    // momentary blip where MarcFieldControl emits '' -- the row's Operator/Value must survive it.
+    fireEvent.change(screen.getByTestId('marc-position-to-0'), { target: { value: '0' } });
+    fireEvent.change(screen.getByTestId('marc-position-to-0'), { target: { value: '08' } });
+
+    expect(screen.getByTestId('operator-option-0').value).toBe(OPERATORS.IN);
+    expect(screen.getByTestId('input-value-0').value).toBe('a');
   });
 });
 

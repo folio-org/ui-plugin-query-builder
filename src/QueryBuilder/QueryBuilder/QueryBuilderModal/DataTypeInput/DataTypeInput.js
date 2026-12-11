@@ -17,6 +17,8 @@ import {
 } from '../../../../constants/dataTypes';
 import { OPERATORS } from '../../../../constants/operators';
 import useTenantTimezone from '../../../../hooks/useTenantTimezone';
+import { getMarcPositionRangeLabel, getMarcPositionWidth, isMarcPositionTarget } from '../../helpers/marcFields';
+import { getTransformedValue } from '../../helpers/query';
 import { hasValueOptions, staticBooleanOptions } from '../../helpers/selectOptions';
 import { SelectionContainer } from '../SelectionContainer/SelectionContainer';
 
@@ -121,7 +123,7 @@ export const DataTypeInput = ({
 
   const { tenantTimezone: timezone } = useTenantTimezone();
 
-  const textControl = ({ dataTestId, type = 'text', value: inputValue, textClass }) => {
+  const textControl = ({ dataTestId, type = 'text', value: inputValue, textClass, warning }) => {
     const onKeyDown = (event) => {
       // prevent typing e, +, - in number type
       if (type === 'number' && (event.keyCode === 69 || event.keyCode === 187 || event.keyCode === 189)) {
@@ -137,6 +139,7 @@ export const DataTypeInput = ({
         type={type}
         className={textClass}
         value={inputValue}
+        warning={warning}
         {...rest}
       />
     );
@@ -234,6 +237,28 @@ export const DataTypeInput = ({
       value,
       index,
     );
+
+    if (isMarcPositionTarget(fieldName)) {
+      const width = getMarcPositionWidth(fieldName);
+      const range = getMarcPositionRangeLabel(fieldName);
+      const transformedValue = isInRelatedOperator ? getTransformedValue(value) : value;
+      const tokens = Array.isArray(transformedValue) ? transformedValue : [transformedValue];
+      const isPatternOperator = [OPERATORS.CONTAINS, OPERATORS.STARTS_WITH].includes(operator);
+      const hasLengthMismatch = !isPatternOperator && Boolean(value) && tokens.some((token) => String(token ?? '').length !== width);
+
+      const warning = hasLengthMismatch
+        ? <FormattedMessage id="ui-plugin-query-builder.marc.position.hint" values={{ width, range }} />
+        : undefined;
+
+      return (
+        <div className={className}>
+          {textControl({ dataTestId: `data-input-text-${testIdPostfix}`, value, warning })}
+          <div className={css.marcPositionHint}>
+            <FormattedMessage id="ui-plugin-query-builder.marc.position.hint" values={{ width, range }} />
+          </div>
+        </div>
+      );
+    }
 
     if (isInRelatedWithOptions) {
       return (

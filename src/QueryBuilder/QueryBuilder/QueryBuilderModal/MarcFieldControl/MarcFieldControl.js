@@ -7,49 +7,73 @@ import {
   assembleMarcFieldName,
   parseMarcFieldName,
   isControlFieldTag,
+  isLeaderTag,
+  isPositionEligibleTag,
   MARC_TARGETS,
   MARC_BLANK_INDICATOR,
+  MARC_LEADER_TAG,
 } from '../../helpers/marcFields';
 import css from './MarcFieldControl.css';
 
-// A tag is exactly 3 digits; a subfield and an indicator are each exactly 1 character. Used for the input
-// maxLength and to gate validation (see tagInvalid/subfieldInvalid/indicatorInvalid below).
 const TAG_LENGTH = 3;
 const SUBFIELD_LENGTH = 1;
 const INDICATOR_LENGTH = 1;
+const POSITION_LENGTH = 2;
 
 const BLANK_DISPLAY = '\\';
 const toIndicatorDisplay = (token) => (token === MARC_BLANK_INDICATOR ? BLANK_DISPLAY : token ?? '');
 const toIndicatorToken = (display) => (display === BLANK_DISPLAY ? MARC_BLANK_INDICATOR : display);
+const toPositionDisplay = (n) => String(n).padStart(POSITION_LENGTH, '0');
+const padPosition = (value) => (/^\d$/.test(value) ? value.padStart(POSITION_LENGTH, '0') : value);
 
 const toDraft = (fieldName) => {
   const parsed = parseMarcFieldName(fieldName);
+  const isPositionTarget = parsed?.target === MARC_TARGETS.POSITION;
 
   return {
-    tag: parsed?.tag ?? '',
+    tag: isLeaderTag(parsed?.tag) ? 'LDR' : (parsed?.tag ?? ''),
     subfield: parsed?.subfield ?? '',
     ind1: toIndicatorDisplay(parsed?.ind1),
     ind2: toIndicatorDisplay(parsed?.ind2),
+    positionFrom: isPositionTarget ? toPositionDisplay(parsed.position) : '',
+    positionTo: isPositionTarget && parsed.endPosition !== parsed.position ? toPositionDisplay(parsed.endPosition) : '',
   };
 };
 
-// Field-cell control for a MARC condition (simplified model): a flat set of boxes — tag plus, for data fields, an
-// optional subfield and optional indicator constraints. The subfield is always the query target (its value goes in
-// the row's value box); with no subfield, the whole tag is the target (covers control fields and tag-level queries).
 export const MarcFieldControl = ({ sourcePrefix, value, onFieldChange, index }) => {
   const [draft, setDraft] = useState(() => toDraft(value));
-  // Whether the user has left the tag box since they last started editing it. A wrong-length tag is flagged
-  // only once they leave (blur); focusing back in clears this, so re-editing a tag never nags mid-change.
   const [tagTouched, setTagTouched] = useState(false);
+  const [tagEdited, setTagEdited] = useState(false);
 
-  const buildFieldName = (state) => assembleMarcFieldName({
-    sourcePrefix,
-    tag: state.tag,
-    target: !isControlFieldTag(state.tag) && state.subfield ? MARC_TARGETS.SUBFIELD : MARC_TARGETS.TAG,
-    subfield: state.subfield,
-    ind1: toIndicatorToken(state.ind1),
-    ind2: toIndicatorToken(state.ind2),
-  }) ?? '';
+  const buildFieldName = (state) => {
+    if (isPositionEligibleTag(state.tag)) {
+      if (state.positionFrom !== '') {
+        if (!/^\d{1,2}$/.test(state.positionFrom)) return '';
+
+        return assembleMarcFieldName({
+          sourcePrefix,
+          tag: isLeaderTag(state.tag) ? MARC_LEADER_TAG : state.tag,
+          target: MARC_TARGETS.POSITION,
+          position: Number(state.positionFrom),
+          endPosition: state.positionTo === '' ? undefined : Number(state.positionTo),
+        }) ?? '';
+      }
+
+      // Start empty: the Leader has no whole-value form at all (always ''); a control field with End typed
+      // but no Start yet is an incomplete range, not a whole-tag query either -- the UI is showing "Enter a
+      // start position" at this point, so the field must not quietly become a different, valid query.
+      if (isLeaderTag(state.tag) || state.positionTo !== '') return '';
+    }
+
+    return assembleMarcFieldName({
+      sourcePrefix,
+      tag: state.tag,
+      target: !isControlFieldTag(state.tag) && state.subfield ? MARC_TARGETS.SUBFIELD : MARC_TARGETS.TAG,
+      subfield: state.subfield,
+      ind1: toIndicatorToken(state.ind1),
+      ind2: toIndicatorToken(state.ind2),
+    }) ?? '';
+  };
 
   const update = (patch) => {
     const next = { ...draft, ...patch };
@@ -58,16 +82,26 @@ export const MarcFieldControl = ({ sourcePrefix, value, onFieldChange, index }) 
     onFieldChange(buildFieldName(next));
   };
 
-  // Control fields (00X) have no subfields or indicators — only the tag box applies.
-  const showSubfieldAndIndicators = !isControlFieldTag(draft.tag);
+  // Control fields (00X) have no subfields or indicators — only the tag box applies. Neither applies to the
+  // Leader either (it has no tag/subfield/indicator structure at all).
+  const showSubfieldAndIndicators = !isLeaderTag(draft.tag) && !isControlFieldTag(draft.tag);
+  const showPositionBoxes = isPositionEligibleTag(draft.tag);
 
-  // Flag the tag once it's full-length-but-wrong (e.g. "24a"), or once the user leaves the box holding the
-  // wrong length (e.g. "24") — but never mid-entry while they're still typing toward a valid 3-digit tag.
-  // A subfield/indicator is a single character, so any entry is already complete: flag an invalid one immediately.
-  // A valid indicator is a-z, 0-9, or the backslash that stands in for a blank; empty means no constraint.
-  const tagInvalid = draft.tag !== '' && !/^\d{3}$/.test(draft.tag) && (draft.tag.length === TAG_LENGTH || tagTouched);
+  // Flag the tag once it's full-length-but-wrong (e.g. "24a"), or once the user leaves the box holding the wrong length (e.g. "24")
+  const tagInvalid = draft.tag !== '' && !/^\d{3}$/.test(draft.tag) && !isLeaderTag(draft.tag)
+    && (draft.tag.length === TAG_LENGTH || tagTouched);
   const subfieldInvalid = draft.subfield.length === SUBFIELD_LENGTH && !/^[a-z0-9]$/i.test(draft.subfield);
   const indicatorInvalid = (indicator) => indicator.length === INDICATOR_LENGTH && !/^[\\a-z0-9]$/i.test(indicator);
+  const positionInvalid = (position) => position !== '' && !/^\d{1,2}$/.test(position);
+  const positionRangeInvalid = draft.positionTo !== '' && draft.positionFrom !== '' && Number(draft.positionTo) <= Number(draft.positionFrom);
+  const positionFromInvalid = positionInvalid(draft.positionFrom);
+  const positionToError = positionInvalid(draft.positionTo)
+    ? <FormattedMessage id="ui-plugin-query-builder.marc.validation.position" />
+    : (positionRangeInvalid && <FormattedMessage id="ui-plugin-query-builder.marc.validation.positionRange" />);
+  const positionStartMissing = draft.positionFrom === '' && draft.positionTo !== '';
+  const positionFromError = positionFromInvalid
+    ? <FormattedMessage id="ui-plugin-query-builder.marc.validation.position" />
+    : (positionStartMissing && <FormattedMessage id="ui-plugin-query-builder.marc.validation.positionStart" />);
 
   return (
     <div className={css.marcFieldControl} data-testid={`marc-field-${index}`}>
@@ -75,9 +109,20 @@ export const MarcFieldControl = ({ sourcePrefix, value, onFieldChange, index }) 
         <TextField
           label={<FormattedMessage id="ui-plugin-query-builder.marc.tag" />}
           value={draft.tag}
-          onChange={(e) => update({ tag: e.target.value.trim() })}
+          onChange={(e) => {
+            setTagEdited(true);
+            update({ tag: e.target.value.trim() });
+          }}
           onFocus={() => setTagTouched(false)}
-          onBlur={() => setTagTouched(true)}
+          onBlur={() => {
+            setTagTouched(true);
+
+            if (isLeaderTag(draft.tag) && draft.tag !== 'LDR') {
+              update({ tag: 'LDR', positionFrom: '', positionTo: '' });
+            } else if (tagEdited && (draft.positionFrom !== '' || draft.positionTo !== '')) {
+              update({ positionFrom: '', positionTo: '' });
+            }
+          }}
           error={tagInvalid && <FormattedMessage id="ui-plugin-query-builder.marc.validation.tag" />}
           maxLength={TAG_LENGTH}
           required
@@ -86,6 +131,40 @@ export const MarcFieldControl = ({ sourcePrefix, value, onFieldChange, index }) 
           data-testid={`marc-tag-${index}`}
         />
       </div>
+
+      {showPositionBoxes && (
+        <>
+          <div className={css.positionInput}>
+            <TextField
+              label={<FormattedMessage id="ui-plugin-query-builder.marc.position.start" />}
+              value={draft.positionFrom}
+              onChange={(e) => update({ positionFrom: e.target.value.trim() })}
+              onBlur={() => update({ positionFrom: padPosition(draft.positionFrom) })}
+              error={positionFromError}
+              maxLength={POSITION_LENGTH}
+              // Only the Leader has no whole-value form at all, so Start is only ever truly required there —
+              // a control field (006/007/008) with Start left blank still falls back to a valid whole-tag query.
+              required={isLeaderTag(draft.tag)}
+              marginBottom0
+              hasClearIcon={false}
+              data-testid={`marc-position-from-${index}`}
+            />
+          </div>
+          <div className={css.positionInput}>
+            <TextField
+              label={<FormattedMessage id="ui-plugin-query-builder.marc.position.end" />}
+              value={draft.positionTo}
+              onChange={(e) => update({ positionTo: e.target.value.trim() })}
+              onBlur={() => update({ positionTo: padPosition(draft.positionTo) })}
+              error={positionToError}
+              maxLength={POSITION_LENGTH}
+              marginBottom0
+              hasClearIcon={false}
+              data-testid={`marc-position-to-${index}`}
+            />
+          </div>
+        </>
+      )}
 
       {showSubfieldAndIndicators && (
         <>

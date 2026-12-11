@@ -18,6 +18,7 @@ import {
 import {
   getMarcColumnLabel,
   isMarcFieldName,
+  isMarcPositionTarget,
   MARC_VALUE_DATA_TYPE,
 } from './marcFields';
 import { getBooleanOperatorLabel, getOperatorSymbol } from './operatorLabels';
@@ -152,12 +153,37 @@ const unescapeRegex = (value) => {
   return value?.replace(cleanerRegex, '').replace(/\\(.)/g, '$1');
 };
 
+// The UI always displays/stores a blank MARC byte as '\', matching the indicator-blank convention elsewhere in this file.
+const toPositionStorageValue = (value) => {
+  if (typeof value === 'string') {
+    return value.replace(/\\/g, '#');
+  }
+
+  if (Array.isArray(value)) {
+    return value.map((item) => (typeof item === 'string' ? item.replace(/\\/g, '#') : item));
+  }
+
+  return value;
+};
+
+const toPositionDisplayValue = (value) => {
+  if (typeof value === 'string') {
+    return value.replace(/#/g, '\\');
+  }
+
+  if (Array.isArray(value)) {
+    return value.map((item) => (typeof item === 'string' ? item.replace(/#/g, '\\') : item));
+  }
+
+  return value;
+};
+
 const getQueryOperand = (item) => {
   let queryOperand = {};
 
   const field = item.field.current;
   const operator = item.operator.current;
-  const value = item.value.current;
+  const value = isMarcPositionTarget(field) ? toPositionStorageValue(item.value.current) : item.value.current;
 
   switch (operator) {
     case OPERATORS.EQUAL:
@@ -357,7 +383,7 @@ const getFormattedSourceField = ({
         options: getOperatorOptions({ dataType: DATA_TYPES.MarcType, fieldName: field, intl }),
         current: operator,
       },
-      value: { current: value, options: undefined },
+      value: { current: isMarcPositionTarget(field) ? toPositionDisplayValue(value) : value, options: undefined },
     };
   }
 

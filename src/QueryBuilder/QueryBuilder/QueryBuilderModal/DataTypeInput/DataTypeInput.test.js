@@ -1,5 +1,6 @@
 import { render, cleanup, fireEvent, waitFor } from '@testing-library/react';
 import { noop } from 'lodash';
+import { FormattedMessage } from 'react-intl';
 import { QueryClient, QueryClientProvider } from 'react-query';
 import Intl from '../../../../../test/jest/__mock__/intlProvider.mock';
 import '../../../../../test/jest/__mock__/resizeObserver.mock';
@@ -57,6 +58,7 @@ const renderDataTypeInput = ({
   valueSourceApi,
   availableValues,
   value,
+  fieldName,
   getDataOptionsWithFetching = () => [
     { label: 'Available', value: 'available' },
     { label: 'Checked out', value: 'checked' },
@@ -78,6 +80,7 @@ const renderDataTypeInput = ({
           availableValues={availableValues}
           getParamsSource={noop}
           value={value}
+          fieldName={fieldName}
         />
       </QueryClientProvider>,
     </RootContext.Provider>
@@ -478,5 +481,185 @@ describe('DataTypeInput with organization Pluggable', () => {
         hiddenFilters: ['isDonor'],
       });
     });
+  });
+});
+
+describe('DataTypeInput MARC position controls', () => {
+  const HINT_ID = 'ui-plugin-query-builder.marc.position.hint';
+
+  const hintCallsFor = () => FormattedMessage.mock.calls
+    .map(([props]) => props)
+    .filter((props) => props.id === HINT_ID);
+
+  afterEach(() => {
+    cleanup();
+    FormattedMessage.mockClear();
+  });
+
+  it('shows the position-width hint for a single-position MARC field', () => {
+    const { getByText } = renderDataTypeInput({
+      fieldName: 'marc_008_p06',
+      dataType: DATA_TYPES.StringType,
+      operator: OPERATORS.EQUAL,
+      value: '',
+      onChange: jest.fn(),
+    });
+
+    expect(getByText(HINT_ID)).toBeInTheDocument();
+    expect(hintCallsFor()).toEqual([
+      expect.objectContaining({ values: { width: 1, range: '06' } }),
+    ]);
+  });
+
+  it('shows the position-width hint for a range', () => {
+    const { getByText } = renderDataTypeInput({
+      fieldName: 'marc_008_p35_37',
+      dataType: DATA_TYPES.StringType,
+      operator: OPERATORS.EQUAL,
+      value: '',
+      onChange: jest.fn(),
+    });
+
+    expect(getByText(HINT_ID)).toBeInTheDocument();
+    expect(hintCallsFor()).toEqual([
+      expect.objectContaining({ values: { width: 3, range: '35-37' } }),
+    ]);
+  });
+
+  it('shows no position hint for a non-position MARC field', () => {
+    const { queryByText } = renderDataTypeInput({
+      fieldName: 'marc_245_a',
+      dataType: DATA_TYPES.StringType,
+      operator: OPERATORS.EQUAL,
+      value: '',
+      onChange: jest.fn(),
+    });
+
+    expect(queryByText(HINT_ID)).not.toBeInTheDocument();
+    expect(hintCallsFor()).toEqual([]);
+  });
+
+  it('warns when a single value is the wrong length for the range', () => {
+    const { getByRole, queryByTestId } = renderDataTypeInput({
+      fieldName: 'marc_008_p35_37',
+      dataType: DATA_TYPES.StringType,
+      operator: OPERATORS.EQUAL,
+      value: 'ab',
+      onChange: jest.fn(),
+    });
+
+    expect(getByRole('alert')).toHaveTextContent(HINT_ID);
+    // No separate, unassociated warning element alongside the accessible one.
+    expect(queryByTestId('marc-position-warning')).not.toBeInTheDocument();
+  });
+
+  it('does not warn once the value matches the width', () => {
+    const { getByRole } = renderDataTypeInput({
+      fieldName: 'marc_008_p35_37',
+      dataType: DATA_TYPES.StringType,
+      operator: OPERATORS.EQUAL,
+      value: 'eng',
+      onChange: jest.fn(),
+    });
+
+    expect(getByRole('alert')).toBeEmptyDOMElement();
+  });
+
+  it('warns when any one value in an in/nin list is the wrong length, not just the first', () => {
+    const { getByRole } = renderDataTypeInput({
+      fieldName: 'marc_008_p35_37',
+      dataType: DATA_TYPES.StringType,
+      operator: OPERATORS.IN,
+      value: 'eng,x',
+      onChange: jest.fn(),
+    });
+
+    expect(getByRole('alert')).toHaveTextContent(HINT_ID);
+  });
+
+  it('warns when the first value (not just a later one) in an in/nin list is the wrong length', () => {
+    const { getByRole } = renderDataTypeInput({
+      fieldName: 'marc_008_p35_37',
+      dataType: DATA_TYPES.StringType,
+      operator: OPERATORS.NOT_IN,
+      value: 'x,eng',
+      onChange: jest.fn(),
+    });
+
+    expect(getByRole('alert')).toHaveTextContent(HINT_ID);
+  });
+
+  it('does not warn when every value in an in/nin list matches the width', () => {
+    const { getByRole } = renderDataTypeInput({
+      fieldName: 'marc_008_p35_37',
+      dataType: DATA_TYPES.StringType,
+      operator: OPERATORS.IN,
+      value: 'eng,abc',
+      onChange: jest.fn(),
+    });
+
+    expect(getByRole('alert')).toBeEmptyDOMElement();
+  });
+
+  it('measures an eq value with a comma as a single token, not a comma-split list', () => {
+    // 'a,b' is 3 characters; measured as one eq value against a 3-byte range it's an exact match. Splitting
+    // it on the comma (as in/nin values are split) would wrongly produce two 1-char tokens and warn.
+    const { getByRole } = renderDataTypeInput({
+      fieldName: 'marc_008_p35_37',
+      dataType: DATA_TYPES.StringType,
+      operator: OPERATORS.EQUAL,
+      value: 'a,b',
+      onChange: jest.fn(),
+    });
+
+    expect(getByRole('alert')).toBeEmptyDOMElement();
+  });
+
+  it('still comma-splits an in-list value supplied as an array (reopened saved query shape)', () => {
+    const { getByRole } = renderDataTypeInput({
+      fieldName: 'marc_008_p35_37',
+      dataType: DATA_TYPES.StringType,
+      operator: OPERATORS.IN,
+      value: ['eng', 'x'],
+      onChange: jest.fn(),
+    });
+
+    expect(getByRole('alert')).toHaveTextContent(HINT_ID);
+  });
+
+  it('does not show the length-mismatch warning for contains/starts_with on a range, even with a short value', () => {
+    const { queryByRole } = renderDataTypeInput({
+      fieldName: 'marc_008_p16_17',
+      dataType: DATA_TYPES.StringType,
+      operator: OPERATORS.CONTAINS,
+      value: 'D',
+      onChange: jest.fn(),
+    });
+
+    expect(queryByRole('alert')).toBeEmptyDOMElement();
+  });
+
+  it('does not show the length-mismatch warning for starts_with on a range, even with a short value', () => {
+    const { queryByRole } = renderDataTypeInput({
+      fieldName: 'marc_008_p16_17',
+      dataType: DATA_TYPES.StringType,
+      operator: OPERATORS.STARTS_WITH,
+      value: 'D',
+      onChange: jest.fn(),
+    });
+
+    expect(queryByRole('alert')).toBeEmptyDOMElement();
+  });
+
+  it('still shows the length-mismatch warning for equals on the same range with a short value', () => {
+    const { getByRole } = renderDataTypeInput({
+      fieldName: 'marc_008_p16_17',
+      dataType: DATA_TYPES.StringType,
+      operator: OPERATORS.EQUAL,
+      value: 'D',
+      onChange: jest.fn(),
+    });
+
+    expect(getByRole('alert')).toHaveTextContent(HINT_ID);
   });
 });
