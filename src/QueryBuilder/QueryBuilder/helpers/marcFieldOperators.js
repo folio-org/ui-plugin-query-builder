@@ -17,8 +17,6 @@ export const getMarcOperators = (fieldName) => {
   if (!isMarcFieldName(fieldName)) return [];
 
   if (isMarcPositionTarget(fieldName)) {
-    // The backend rejects contains/starts_with only for a single position (width 1); a range (width > 1)
-    // allows them (mod-fqm-manager FqlToSqlConverterService#positionValueField).
     return getMarcPositionWidth(fieldName) > 1 ? RANGE_POSITION_OPERATORS : getDiscreteOrTextOperators(true);
   }
 

@@ -42,8 +42,6 @@ export const MARC_TARGETS = {
 // The special tag for the MARC Leader (instead of a 3-digit numeric tag).
 export const MARC_LEADER_TAG = 'ldr';
 
-// Position-eligible tags are narrower than isControlFieldTag — only 006/007/008/Leader are exercised
-// by the TestRail acceptance cases; isControlFieldTag remains the broader check for subfield/indicator suppression.
 export const MARC_POSITION_CONTROL_TAGS = ['006', '007', '008'];
 
 export const isLeaderTag = (tag) => typeof tag === 'string' && tag.trim().toLowerCase() === MARC_LEADER_TAG;
