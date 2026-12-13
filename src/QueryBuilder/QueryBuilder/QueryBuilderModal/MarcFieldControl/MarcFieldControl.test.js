@@ -399,11 +399,6 @@ describe('MarcFieldControl (Tag-box-driven position model)', () => {
   });
 
   it('does not destroy a round-tripped position field outside the position-eligible allow-list on a plain focus+blur of the Tag box', () => {
-    // marc_001_p06 is a position field name on tag 001 -- a valid 3-digit control-field tag per
-    // isControlFieldTag, but outside the UI's position-eligible allow-list ({006,007,008,ldr}), so the
-    // Start/End boxes stay hidden for it. The grammar still accepts it (the spec's non-goals require a
-    // saved query referencing it to round-trip), so focusing and leaving the Tag box without editing it must
-    // not clear the (hidden) position state and silently re-emit marc_001 in its place.
     const { onFieldChange } = setup({ value: 'marc_001_p06' });
     const tagInput = screen.getByTestId('marc-tag-0');
 

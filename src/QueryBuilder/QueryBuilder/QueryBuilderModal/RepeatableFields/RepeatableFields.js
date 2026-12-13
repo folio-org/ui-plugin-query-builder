@@ -68,17 +68,8 @@ export const enterMarcFieldMode = (item) => ({
 export const applyMarcFieldChange = ({ item, name, intl }) => {
   const fieldCell = item[COLUMN_KEYS.FIELD];
   const previousName = fieldCell.current;
-  // Remembers the last complete (non-blank) field name across a mid-edit blip (MarcFieldControl emits ''
-  // while e.g. retyping a position's End box through a momentarily invalid range, or retyping the Tag box
-  // toward a new value) -- unlike `current`, this is never overwritten with '', so a blip's eventual
-  // recovery can still be compared against the field it started from, even across several blank keystrokes.
   const lastCompleteName = previousName !== '' ? previousName : (fieldCell.lastCompleteName ?? '');
 
-  // MarcFieldControl emits '' for an incomplete/mid-edit state (an unfinished tag, or a position range
-  // that's momentarily End <= Start) -- every call here comes from the same control instance (see
-  // handleMarcFieldChange), so '' is never a deliberate field switch, just a keystroke that hasn't settled
-  // yet. Hide the Operator/Value cells (via the falsy field name, same mechanism as always) but leave
-  // Operator and Value untouched so they're still there once the field becomes valid again.
   if (name === '') {
     return {
       ...item,
@@ -91,10 +82,6 @@ export const applyMarcFieldChange = ({ item, name, intl }) => {
 
   const options = getOperatorOptions({ dataType: DATA_TYPES.MarcType, fieldName: name, intl });
   const operatorStillValid = options.some((option) => option.value === item[COLUMN_KEYS.OPERATOR].current);
-  // Only a same-tag position-range width adjustment (recovering from a blip or not) skips the normal
-  // field-switch reset -- isSamePositionField is false for any non-position target, so a genuine switch
-  // between two unrelated MARC fields (even one reached by retyping the Tag box through a blank
-  // intermediate state) still resets exactly as it always has.
   const isWidthAdjustment = isSamePositionField(name, lastCompleteName);
   const shouldResetValue = name !== lastCompleteName && !isWidthAdjustment;
 

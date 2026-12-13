@@ -60,10 +60,6 @@ export const MarcFieldControl = ({ sourcePrefix, value, onFieldChange, index }) 
   const buildFieldName = (state) => {
     if (isPositionEligibleTag(state.tag)) {
       if (state.positionFrom !== '') return buildPositionFieldName(sourcePrefix, state);
-
-      // Start empty: the Leader has no whole-value form at all (always ''); a control field with End typed
-      // but no Start yet is an incomplete range, not a whole-tag query either -- the UI is showing "Enter a
-      // start position" at this point, so the field must not quietly become a different, valid query.
       if (isLeaderTag(state.tag) || state.positionTo !== '') return '';
     }
 
@@ -145,8 +141,6 @@ export const MarcFieldControl = ({ sourcePrefix, value, onFieldChange, index }) 
               onBlur={() => update({ positionFrom: padPosition(draft.positionFrom) })}
               error={positionFromError}
               maxLength={POSITION_LENGTH}
-              // Only the Leader has no whole-value form at all, so Start is only ever truly required there —
-              // a control field (006/007/008) with Start left blank still falls back to a valid whole-tag query.
               required={isLeaderTag(draft.tag)}
               marginBottom0
               hasClearIcon={false}

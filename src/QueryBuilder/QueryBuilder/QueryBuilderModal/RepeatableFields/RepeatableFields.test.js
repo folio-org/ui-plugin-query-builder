@@ -198,9 +198,6 @@ describe('applyMarcFieldChange', () => {
   });
 
   it('keeps Value through a same-tag position width adjustment that passes through a blank intermediate', () => {
-    // Regression guard for the fix's intended case: unlike the previous test (same name on both sides of the
-    // blip), the name here actually changes across the blip (p06 -> p06_08) -- this is the genuine width
-    // adjustment that must still be recognized via lastCompleteName, not just a same-name round-trip.
     const item = {
       [COLUMN_KEYS.FIELD]: { current: 'marc_008_p06', isMarc: true, dataType: MARC_VALUE_DATA_TYPE },
       [COLUMN_KEYS.OPERATOR]: { options: [], current: OPERATORS.IN },
@@ -216,9 +213,6 @@ describe('applyMarcFieldChange', () => {
   });
 
   it('resets Value when retyping the Tag box through blank intermediates lands on a different field (regression)', () => {
-    // Reproduces the review's empirical regression: mid-tag retyping toward a wholly different field also
-    // passes through '' (same mechanism as a position-range blip), but it must NOT be treated as a width
-    // adjustment -- the stale Value from the old field must not survive onto the new one.
     const item = {
       [COLUMN_KEYS.FIELD]: { current: 'marc_100_a', isMarc: true, dataType: MARC_VALUE_DATA_TYPE },
       [COLUMN_KEYS.OPERATOR]: { options: [], current: OPERATORS.CONTAINS },
