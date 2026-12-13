@@ -71,8 +71,8 @@ const buildPosition = (groups, base) => {
     return null;
   }
 
-  const start = parseInt(groups.start, 10);
-  const end = groups.end ? parseInt(groups.end, 10) : start;
+  const start = Number.parseInt(groups.start, 10);
+  const end = groups.end ? Number.parseInt(groups.end, 10) : start;
 
   // If end is specified, it must be strictly greater than start (rejects equal or reversed)
   if (groups.end && end <= start) {
@@ -84,7 +84,7 @@ const buildPosition = (groups, base) => {
 
 const PATTERNS = [
   {
-    re: new RegExp(`^marc_(?<tag>${TAG}|${MARC_LEADER_TAG})_p(?<start>\\d{2})(?:_(?<end>\\d{2}))?$`, 'i'),
+    re: new RegExp(String.raw`^marc_(?<tag>${TAG}|${MARC_LEADER_TAG})_p(?<start>\d{2})(?:_(?<end>\d{2}))?$`, 'i'),
     build: buildPosition,
   },
   {

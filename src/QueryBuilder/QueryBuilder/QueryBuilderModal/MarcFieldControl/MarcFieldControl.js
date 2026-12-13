@@ -40,6 +40,18 @@ const toDraft = (fieldName) => {
   };
 };
 
+const buildPositionFieldName = (sourcePrefix, { tag, positionFrom, positionTo }) => {
+  if (!/^\d{1,2}$/.test(positionFrom)) return '';
+
+  return assembleMarcFieldName({
+    sourcePrefix,
+    tag: isLeaderTag(tag) ? MARC_LEADER_TAG : tag,
+    target: MARC_TARGETS.POSITION,
+    position: Number(positionFrom),
+    endPosition: positionTo === '' ? undefined : Number(positionTo),
+  }) ?? '';
+};
+
 export const MarcFieldControl = ({ sourcePrefix, value, onFieldChange, index }) => {
   const [draft, setDraft] = useState(() => toDraft(value));
   const [tagTouched, setTagTouched] = useState(false);
@@ -47,17 +59,7 @@ export const MarcFieldControl = ({ sourcePrefix, value, onFieldChange, index }) 
 
   const buildFieldName = (state) => {
     if (isPositionEligibleTag(state.tag)) {
-      if (state.positionFrom !== '') {
-        if (!/^\d{1,2}$/.test(state.positionFrom)) return '';
-
-        return assembleMarcFieldName({
-          sourcePrefix,
-          tag: isLeaderTag(state.tag) ? MARC_LEADER_TAG : state.tag,
-          target: MARC_TARGETS.POSITION,
-          position: Number(state.positionFrom),
-          endPosition: state.positionTo === '' ? undefined : Number(state.positionTo),
-        }) ?? '';
-      }
+      if (state.positionFrom !== '') return buildPositionFieldName(sourcePrefix, state);
 
       // Start empty: the Leader has no whole-value form at all (always ''); a control field with End typed
       // but no Start yet is an incomplete range, not a whole-tag query either -- the UI is showing "Enter a
