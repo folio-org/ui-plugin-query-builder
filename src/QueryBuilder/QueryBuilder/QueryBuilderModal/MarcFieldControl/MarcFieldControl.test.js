@@ -355,6 +355,42 @@ describe('MarcFieldControl (Tag-box-driven position model)', () => {
     expect(screen.getByTestId('marc-position-from-0')).toHaveValue('09');
   });
 
+  it.each([
+    ['008', 'marc_008_p35_37'],
+    ['ldr', 'marc_ldr_p35_37'],
+  ])('keeps Start/End when the %s Tag box is visited again without editing', (tag, fieldName) => {
+    const { onFieldChange } = setup();
+    const tagInput = screen.getByTestId('marc-tag-0');
+
+    userEvent.type(tagInput, tag);
+    userEvent.type(screen.getByTestId('marc-position-from-0'), '35');
+    userEvent.type(screen.getByTestId('marc-position-to-0'), '37');
+
+    userEvent.click(tagInput);
+    userEvent.tab();
+
+    expect(screen.getByTestId('marc-position-from-0')).toHaveValue('35');
+    expect(screen.getByTestId('marc-position-to-0')).toHaveValue('37');
+    expect(onFieldChange).toHaveBeenLastCalledWith(fieldName);
+  });
+
+  it('clears Start/End when the Tag is changed on a later visit and then left', () => {
+    const { onFieldChange } = setup();
+    const tagInput = screen.getByTestId('marc-tag-0');
+
+    userEvent.type(tagInput, '008');
+    userEvent.type(screen.getByTestId('marc-position-from-0'), '35');
+    userEvent.type(screen.getByTestId('marc-position-to-0'), '37');
+
+    userEvent.clear(tagInput);
+    userEvent.type(tagInput, '006');
+    userEvent.tab();
+
+    expect(screen.getByTestId('marc-position-from-0')).toHaveValue('');
+    expect(screen.getByTestId('marc-position-to-0')).toHaveValue('');
+    expect(onFieldChange).toHaveBeenLastCalledWith('marc_006');
+  });
+
   it('round-trips a saved Leader position field name, redisplaying LDR in the Tag box', () => {
     render(<MarcFieldControl {...defaultProps} value="marc_ldr_p06" />);
 

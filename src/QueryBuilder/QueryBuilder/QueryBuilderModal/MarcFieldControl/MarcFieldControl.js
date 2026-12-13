@@ -116,6 +116,7 @@ export const MarcFieldControl = ({ sourcePrefix, value, onFieldChange, index }) 
           onFocus={() => setTagTouched(false)}
           onBlur={() => {
             setTagTouched(true);
+            setTagEdited(false);
 
             if (isLeaderTag(draft.tag) && draft.tag !== 'LDR') {
               update({ tag: 'LDR', positionFrom: '', positionTo: '' });
