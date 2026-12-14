@@ -341,40 +341,7 @@ describe('MarcFieldControl (Tag-box-driven position model)', () => {
     expect(screen.getByText('ui-plugin-query-builder.marc.validation.position')).toBeInTheDocument();
   });
 
-  it('keeps Start/End values when switching between position-eligible tags', () => {
-    render(<MarcFieldControl {...defaultProps} />);
-
-    userEvent.type(screen.getByTestId('marc-tag-0'), '006');
-    userEvent.type(screen.getByTestId('marc-position-from-0'), '09');
-
-    const tagInput = screen.getByTestId('marc-tag-0');
-
-    userEvent.clear(tagInput);
-    userEvent.type(tagInput, '007');
-
-    expect(screen.getByTestId('marc-position-from-0')).toHaveValue('09');
-  });
-
-  it.each([
-    ['008', 'marc_008_p35_37'],
-    ['ldr', 'marc_ldr_p35_37'],
-  ])('keeps Start/End when the %s Tag box is visited again without editing', (tag, fieldName) => {
-    const { onFieldChange } = setup();
-    const tagInput = screen.getByTestId('marc-tag-0');
-
-    userEvent.type(tagInput, tag);
-    userEvent.type(screen.getByTestId('marc-position-from-0'), '35');
-    userEvent.type(screen.getByTestId('marc-position-to-0'), '37');
-
-    userEvent.click(tagInput);
-    userEvent.tab();
-
-    expect(screen.getByTestId('marc-position-from-0')).toHaveValue('35');
-    expect(screen.getByTestId('marc-position-to-0')).toHaveValue('37');
-    expect(onFieldChange).toHaveBeenLastCalledWith(fieldName);
-  });
-
-  it('clears Start/End when the Tag is changed on a later visit and then left', () => {
+  it('clears Start/End as soon as the Tag changes, without waiting for blur', () => {
     const { onFieldChange } = setup();
     const tagInput = screen.getByTestId('marc-tag-0');
 
@@ -384,11 +351,59 @@ describe('MarcFieldControl (Tag-box-driven position model)', () => {
 
     userEvent.clear(tagInput);
     userEvent.type(tagInput, '006');
-    userEvent.tab();
 
+    expect(tagInput).toHaveFocus();
     expect(screen.getByTestId('marc-position-from-0')).toHaveValue('');
     expect(screen.getByTestId('marc-position-to-0')).toHaveValue('');
     expect(onFieldChange).toHaveBeenLastCalledWith('marc_006');
+  });
+
+  it.each([
+    ['23', '', 'marc-position-from-0'],
+    ['45', '', 'marc-position-from-0'],
+    ['20', '23', 'marc-position-to-0'],
+  ])('flags a Leader search past position 22 (start "%s", end "%s") under that box', (from, to, testId) => {
+    const { onFieldChange } = setup();
+
+    userEvent.type(screen.getByTestId('marc-tag-0'), 'ldr');
+    userEvent.type(screen.getByTestId('marc-position-from-0'), from);
+    userEvent.type(screen.getByTestId('marc-position-to-0'), to);
+
+    expect(screen.getByTestId(testId)).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText('ui-plugin-query-builder.marc.validation.leaderPosition')).toBeInTheDocument();
+    expect(onFieldChange).toHaveBeenLastCalledWith('');
+  });
+
+  it.each([
+    ['ldr', '22', 'marc_ldr_p22'],
+    ['008', '23', 'marc_008_p23'],
+  ])('accepts %s position %s', (tag, from, fieldName) => {
+    const { onFieldChange } = setup();
+
+    userEvent.type(screen.getByTestId('marc-tag-0'), tag);
+    userEvent.type(screen.getByTestId('marc-position-from-0'), from);
+
+    expect(screen.queryByText('ui-plugin-query-builder.marc.validation.leaderPosition')).not.toBeInTheDocument();
+    expect(onFieldChange).toHaveBeenLastCalledWith(fieldName);
+  });
+
+  it.each([
+    ['008', '35', '37', 'marc_008_p35_37'],
+    ['ldr', '05', '07', 'marc_ldr_p05_07'],
+  ])('keeps Start/End when the %s Tag box is visited again without editing', (tag, from, to, fieldName) => {
+    const { onFieldChange } = setup();
+    const tagInput = screen.getByTestId('marc-tag-0');
+
+    userEvent.type(tagInput, tag);
+    userEvent.type(screen.getByTestId('marc-position-from-0'), from);
+    userEvent.type(screen.getByTestId('marc-position-to-0'), to);
+
+    userEvent.click(tagInput);
+    userEvent.tab();
+
+    expect(screen.getByTestId('marc-position-from-0')).toHaveValue(from);
+    expect(screen.getByTestId('marc-position-to-0')).toHaveValue(to);
+    expect(onFieldChange).toHaveBeenLastCalledWith(fieldName);
   });
 
   it('round-trips a saved Leader position field name, redisplaying LDR in the Tag box', () => {

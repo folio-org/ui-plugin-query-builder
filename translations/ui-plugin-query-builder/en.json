@@ -99,6 +99,7 @@
   "marc.validation.subfield": "Enter a-z or 0-9",
   "marc.validation.indicator": "Enter a-z, 0-9, or \\ for blank",
   "marc.validation.position": "Enter a position from 00 to 99",
+  "marc.validation.leaderPosition": "Enter a Leader position from 00 to 22",
   "marc.validation.positionRange": "Enter an end after the start",
   "marc.validation.positionStart": "Enter a start position"
 }

@@ -150,6 +150,8 @@ describe('marcFields helpers', () => {
       [{ tag: '008', target: MARC_TARGETS.POSITION, position: 35, endPosition: 37 }, 'marc_008_p35_37'],
       [{ tag: 'ldr', target: MARC_TARGETS.POSITION, position: 0, endPosition: 4 }, 'marc_ldr_p00_04'],
       [{ sourcePrefix: 'marc_bib.', tag: 'ldr', target: MARC_TARGETS.POSITION, position: 6 }, 'marc_bib.marc_ldr_p06'],
+      [{ tag: 'ldr', target: MARC_TARGETS.POSITION, position: 22 }, 'marc_ldr_p22'],
+      [{ tag: '008', target: MARC_TARGETS.POSITION, position: 23 }, 'marc_008_p23'],
     ])('assembles %o into %s', (state, expected) => {
       expect(assembleMarcFieldName(state)).toBe(expected);
     });
@@ -161,6 +163,8 @@ describe('marcFields helpers', () => {
       { tag: '008', target: MARC_TARGETS.POSITION, position: 10, endPosition: 5 },
       { tag: '00', target: MARC_TARGETS.POSITION, position: 6 },
       { tag: '00a', target: MARC_TARGETS.POSITION, position: 6 },
+      { tag: 'ldr', target: MARC_TARGETS.POSITION, position: 23 },
+      { tag: 'ldr', target: MARC_TARGETS.POSITION, position: 20, endPosition: 23 },
     ])('refuses to assemble %o', (state) => {
       expect(assembleMarcFieldName(state)).toBeNull();
     });

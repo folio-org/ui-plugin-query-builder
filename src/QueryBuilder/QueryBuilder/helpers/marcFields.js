@@ -42,6 +42,9 @@ export const MARC_TARGETS = {
 // The special tag for the MARC Leader (instead of a 3-digit numeric tag).
 export const MARC_LEADER_TAG = 'ldr';
 
+// Leader bytes past this one are not stored, so a search that includes them could never match.
+export const MARC_LEADER_MAX_POSITION = 22;
+
 export const MARC_POSITION_CONTROL_TAGS = ['006', '007', '008'];
 
 export const isLeaderTag = (tag) => typeof tag === 'string' && tag.trim().toLowerCase() === MARC_LEADER_TAG;
@@ -275,14 +278,16 @@ const buildPositionFieldName = ({ sourcePrefix = '', tag, position, endPosition 
     return null;
   }
 
-  // Position must be an integer 0–99
-  if (!Number.isInteger(position) || position < 0 || position > 99) {
+  const maxPosition = tag === MARC_LEADER_TAG ? MARC_LEADER_MAX_POSITION : 99;
+
+  // Position must be an integer 0–99 (0–22 on the Leader)
+  if (!Number.isInteger(position) || position < 0 || position > maxPosition) {
     return null;
   }
 
-  // If endPosition is given, it must be an integer 0–99 strictly greater than position
+  // If endPosition is given, it must be in the same bounds and strictly greater than position
   if (endPosition !== null && endPosition !== undefined) {
-    if (!Number.isInteger(endPosition) || endPosition < 0 || endPosition > 99 || endPosition <= position) {
+    if (!Number.isInteger(endPosition) || endPosition < 0 || endPosition > maxPosition || endPosition <= position) {
       return null;
     }
     const rangeStr = formatPositionRangeForName(position, endPosition);

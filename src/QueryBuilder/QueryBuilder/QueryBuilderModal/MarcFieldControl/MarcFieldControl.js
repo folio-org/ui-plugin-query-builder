@@ -12,6 +12,7 @@ import {
   MARC_TARGETS,
   MARC_BLANK_INDICATOR,
   MARC_LEADER_TAG,
+  MARC_LEADER_MAX_POSITION,
 } from '../../helpers/marcFields';
 import css from './MarcFieldControl.css';
 
@@ -52,10 +53,23 @@ const buildPositionFieldName = (sourcePrefix, { tag, positionFrom, positionTo })
   }) ?? '';
 };
 
+const getPositionErrorId = (tag, position) => {
+  if (position === '') return null;
+
+  const isNumber = /^\d{1,2}$/.test(position);
+
+  if (isLeaderTag(tag)) {
+    return isNumber && Number(position) <= MARC_LEADER_MAX_POSITION
+      ? null
+      : 'ui-plugin-query-builder.marc.validation.leaderPosition';
+  }
+
+  return isNumber ? null : 'ui-plugin-query-builder.marc.validation.position';
+};
+
 export const MarcFieldControl = ({ sourcePrefix, value, onFieldChange, index }) => {
   const [draft, setDraft] = useState(() => toDraft(value));
   const [tagTouched, setTagTouched] = useState(false);
-  const [tagEdited, setTagEdited] = useState(false);
 
   const buildFieldName = (state) => {
     if (isPositionEligibleTag(state.tag)) {
@@ -90,16 +104,14 @@ export const MarcFieldControl = ({ sourcePrefix, value, onFieldChange, index }) 
     && (draft.tag.length === TAG_LENGTH || tagTouched);
   const subfieldInvalid = draft.subfield.length === SUBFIELD_LENGTH && !/^[a-z0-9]$/i.test(draft.subfield);
   const indicatorInvalid = (indicator) => indicator.length === INDICATOR_LENGTH && !/^[\\a-z0-9]$/i.test(indicator);
-  const positionInvalid = (position) => position !== '' && !/^\d{1,2}$/.test(position);
   const positionRangeInvalid = draft.positionTo !== '' && draft.positionFrom !== '' && Number(draft.positionTo) <= Number(draft.positionFrom);
-  const positionFromInvalid = positionInvalid(draft.positionFrom);
-  const positionToError = positionInvalid(draft.positionTo)
-    ? <FormattedMessage id="ui-plugin-query-builder.marc.validation.position" />
-    : (positionRangeInvalid && <FormattedMessage id="ui-plugin-query-builder.marc.validation.positionRange" />);
   const positionStartMissing = draft.positionFrom === '' && draft.positionTo !== '';
-  const positionFromError = positionFromInvalid
-    ? <FormattedMessage id="ui-plugin-query-builder.marc.validation.position" />
-    : (positionStartMissing && <FormattedMessage id="ui-plugin-query-builder.marc.validation.positionStart" />);
+  const positionFromErrorId = getPositionErrorId(draft.tag, draft.positionFrom)
+    ?? (positionStartMissing ? 'ui-plugin-query-builder.marc.validation.positionStart' : null);
+  const positionToErrorId = getPositionErrorId(draft.tag, draft.positionTo)
+    ?? (positionRangeInvalid ? 'ui-plugin-query-builder.marc.validation.positionRange' : null);
+  const positionFromError = positionFromErrorId && <FormattedMessage id={positionFromErrorId} />;
+  const positionToError = positionToErrorId && <FormattedMessage id={positionToErrorId} />;
 
   return (
     <div className={css.marcFieldControl} data-testid={`marc-field-${index}`}>
@@ -107,20 +119,13 @@ export const MarcFieldControl = ({ sourcePrefix, value, onFieldChange, index }) 
         <TextField
           label={<FormattedMessage id="ui-plugin-query-builder.marc.tag" />}
           value={draft.tag}
-          onChange={(e) => {
-            setTagEdited(true);
-            update({ tag: e.target.value.trim() });
-          }}
+          // A position only means something on the tag it was entered for, so any change to the tag clears it.
+          onChange={(e) => update({ tag: e.target.value.trim(), positionFrom: '', positionTo: '' })}
           onFocus={() => setTagTouched(false)}
           onBlur={() => {
             setTagTouched(true);
-            setTagEdited(false);
 
-            if (isLeaderTag(draft.tag) && draft.tag !== 'LDR') {
-              update({ tag: 'LDR', positionFrom: '', positionTo: '' });
-            } else if (tagEdited && (draft.positionFrom !== '' || draft.positionTo !== '')) {
-              update({ positionFrom: '', positionTo: '' });
-            }
+            if (isLeaderTag(draft.tag) && draft.tag !== 'LDR') update({ tag: 'LDR' });
           }}
           error={tagInvalid && <FormattedMessage id="ui-plugin-query-builder.marc.validation.tag" />}
           maxLength={TAG_LENGTH}
