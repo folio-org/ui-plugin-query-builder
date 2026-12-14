@@ -10,7 +10,7 @@ import css from './QueryBuilderTitle.css';
 
 export const QueryBuilderTitle = ({ results }) => {
   const isOperatorShown = results.some(result => Boolean(result.field.current));
-  const isValueShown = results.some(result => Boolean(result.operator.current));
+  const isValueShown = results.some(result => Boolean(result.field.current && result.operator.current));
 
   return (
     <Row className={css.header}>

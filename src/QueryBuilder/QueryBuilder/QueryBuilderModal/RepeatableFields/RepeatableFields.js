@@ -364,7 +364,7 @@ export const RepeatableFields = memo(({ source, setSource, columns, entityTypeId
               </Col>
 
               <Col sm={4} className={css.rowCell}>
-                {(row.operator.current) && (
+                {(row.field.current && row.operator.current) && (
                   <DataTypeInput
                     fieldName={row.field.current}
                     value={row.value.current}

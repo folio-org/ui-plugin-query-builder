@@ -329,6 +329,37 @@ describe('RepeatableFields MARC wiring', () => {
     expect(screen.getByTestId('operator-option-0').value).toBe(OPERATORS.IN);
     expect(screen.getByTestId('input-value-0').value).toBe('a');
   });
+
+  it('hides the Value cell and header together with Operator while the MARC field is incomplete', async () => {
+    renderRepeatableFields();
+
+    await userEvent.click(await screen.findByText('ui-plugin-query-builder.control.selection.placeholder'));
+    await userEvent.click(await screen.findByText('MARC bibliographic'));
+
+    const tag = await screen.findByTestId('marc-tag-0');
+
+    userEvent.type(tag, '008');
+    userEvent.type(screen.getByTestId('marc-position-from-0'), '35');
+    userEvent.type(screen.getByTestId('marc-position-to-0'), '37');
+    fireEvent.change(await screen.findByTestId('operator-option-0'), { target: { value: OPERATORS.EQUAL } });
+    fireEvent.change(await screen.findByTestId('input-value-0'), { target: { value: 'eng' } });
+
+    // Switching to the Leader clears Start/End on leaving the Tag box, so the field is incomplete again.
+    userEvent.clear(tag);
+    userEvent.type(tag, 'ldr');
+    userEvent.tab();
+
+    expect(screen.queryByTestId('operator-option-0')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('input-value-0')).not.toBeInTheDocument();
+    expect(screen.queryByText('ui-plugin-query-builder.columns.value')).not.toBeInTheDocument();
+
+    // Completing the new field brings both back: the operator is kept, the old field's value is not.
+    userEvent.type(screen.getByTestId('marc-position-from-0'), '06');
+
+    expect(screen.getByTestId('operator-option-0').value).toBe(OPERATORS.EQUAL);
+    expect(screen.getByTestId('input-value-0').value).toBe('');
+    expect(screen.getByText('ui-plugin-query-builder.columns.value')).toBeInTheDocument();
+  });
 });
 
 const marcRow = (id) => ({
