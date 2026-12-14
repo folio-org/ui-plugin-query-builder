@@ -1,3 +1,4 @@
+import classNames from 'classnames';
 import {
   Datepicker,
   MultiSelection,
@@ -123,7 +124,7 @@ export const DataTypeInput = ({
 
   const { tenantTimezone: timezone } = useTenantTimezone();
 
-  const textControl = ({ dataTestId, type = 'text', value: inputValue, textClass, warning }) => {
+  const textControl = ({ dataTestId, type = 'text', value: inputValue, textClass, warning, marginBottom0 }) => {
     const onKeyDown = (event) => {
       // prevent typing e, +, - in number type
       if (type === 'number' && (event.keyCode === 69 || event.keyCode === 187 || event.keyCode === 189)) {
@@ -140,6 +141,7 @@ export const DataTypeInput = ({
         className={textClass}
         value={inputValue}
         warning={warning}
+        marginBottom0={marginBottom0}
         {...rest}
       />
     );
@@ -251,11 +253,13 @@ export const DataTypeInput = ({
         : undefined;
 
       return (
-        <div className={className}>
-          {textControl({ dataTestId: `data-input-text-${testIdPostfix}`, value, warning })}
-          <div className={css.marcPositionHint}>
-            <FormattedMessage id="ui-plugin-query-builder.marc.position.hint" values={{ width, range }} />
-          </div>
+        <div className={classNames(className, css.marcPositionValue)}>
+          {textControl({ dataTestId: `data-input-text-${testIdPostfix}`, value, warning, marginBottom0: true })}
+          {!hasLengthMismatch && (
+            <div className={css.marcPositionHint}>
+              <FormattedMessage id="ui-plugin-query-builder.marc.position.hint" values={{ width, range }} />
+            </div>
+          )}
         </div>
       );
     }

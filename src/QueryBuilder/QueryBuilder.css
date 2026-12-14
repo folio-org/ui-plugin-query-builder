@@ -30,3 +30,7 @@ input.NumberInput[type=number] {
     margin-top: 4px;
     color: var(--color-text-p2);
 }
+
+.marcPositionValue {
+    margin-bottom: 8px;
+}

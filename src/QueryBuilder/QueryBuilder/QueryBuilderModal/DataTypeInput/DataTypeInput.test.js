@@ -553,6 +553,19 @@ describe('DataTypeInput MARC position controls', () => {
     expect(queryByTestId('marc-position-warning')).not.toBeInTheDocument();
   });
 
+  it('hides the hint while the warning is showing, so the sentence appears only once', () => {
+    const { getAllByText, getByRole } = renderDataTypeInput({
+      fieldName: 'marc_008_p35_37',
+      dataType: DATA_TYPES.StringType,
+      operator: OPERATORS.EQUAL,
+      value: 'ab',
+      onChange: jest.fn(),
+    });
+
+    expect(getAllByText(HINT_ID)).toHaveLength(1);
+    expect(getByRole('alert')).toHaveTextContent(HINT_ID);
+  });
+
   it('does not warn once the value matches the width', () => {
     const { getByRole } = renderDataTypeInput({
       fieldName: 'marc_008_p35_37',
