@@ -1,5 +1,6 @@
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { FormattedMessage } from 'react-intl';
 import Intl from '../../../../../test/jest/__mock__/intlProvider.mock';
 import { MarcFieldControl } from './MarcFieldControl';
 
@@ -322,24 +323,56 @@ describe('MarcFieldControl (Tag-box-driven position model)', () => {
     expect(onFieldChange).toHaveBeenLastCalledWith('');
   });
 
-  it('shows "Enter an end after the start" for a reversed or equal range', () => {
-    render(<MarcFieldControl {...defaultProps} />);
+  it('rejects a reversed range, naming the start the end has to come after', () => {
+    const { onFieldChange } = setup();
 
     userEvent.type(screen.getByTestId('marc-tag-0'), '008');
     userEvent.type(screen.getByTestId('marc-position-from-0'), '10');
     userEvent.type(screen.getByTestId('marc-position-to-0'), '05');
 
     expect(screen.getByText('ui-plugin-query-builder.marc.validation.positionRange')).toBeInTheDocument();
+    expect(FormattedMessage.mock.calls.map(([props]) => props)).toContainEqual(
+      expect.objectContaining({ id: 'ui-plugin-query-builder.marc.validation.positionRange', values: { start: '10' } }),
+    );
+    expect(onFieldChange).toHaveBeenLastCalledWith('');
   });
 
-  it('shows "Enter an end after the start" for an equal-width range too, not just a reversed one', () => {
+  it('names a single-digit start with its leading zero', () => {
     render(<MarcFieldControl {...defaultProps} />);
 
     userEvent.type(screen.getByTestId('marc-tag-0'), '008');
-    userEvent.type(screen.getByTestId('marc-position-from-0'), '06');
-    userEvent.type(screen.getByTestId('marc-position-to-0'), '06'); // equal, not reversed
+    userEvent.type(screen.getByTestId('marc-position-from-0'), '8');
+    userEvent.type(screen.getByTestId('marc-position-to-0'), '05');
 
-    expect(screen.getByText('ui-plugin-query-builder.marc.validation.positionRange')).toBeInTheDocument();
+    expect(FormattedMessage.mock.calls.map(([props]) => props)).toContainEqual(
+      expect.objectContaining({ id: 'ui-plugin-query-builder.marc.validation.positionRange', values: { start: '08' } }),
+    );
+  });
+
+  it.each([
+    ['008', '06', 'marc_008_p06'],
+    ['ldr', '05', 'marc_ldr_p05'],
+  ])('treats an end equal to the start as the single position (%s %s)', (tag, position, fieldName) => {
+    const { onFieldChange } = setup();
+
+    userEvent.type(screen.getByTestId('marc-tag-0'), tag);
+    userEvent.type(screen.getByTestId('marc-position-from-0'), position);
+    userEvent.type(screen.getByTestId('marc-position-to-0'), position);
+
+    expect(screen.queryByText('ui-plugin-query-builder.marc.validation.positionRange')).not.toBeInTheDocument();
+    expect(screen.getByTestId('marc-position-to-0')).not.toHaveAttribute('aria-invalid', 'true');
+    expect(onFieldChange).toHaveBeenLastCalledWith(fieldName);
+  });
+
+  it('still builds the range once the end moves past the start', () => {
+    const { onFieldChange } = setup();
+
+    userEvent.type(screen.getByTestId('marc-tag-0'), '008');
+    userEvent.type(screen.getByTestId('marc-position-from-0'), '06');
+    userEvent.type(screen.getByTestId('marc-position-to-0'), '06');
+    userEvent.type(screen.getByTestId('marc-position-to-0'), '{backspace}8');
+
+    expect(onFieldChange).toHaveBeenLastCalledWith('marc_008_p06_08');
   });
 
   it('flags a non-digit position value immediately, without waiting for blur', () => {

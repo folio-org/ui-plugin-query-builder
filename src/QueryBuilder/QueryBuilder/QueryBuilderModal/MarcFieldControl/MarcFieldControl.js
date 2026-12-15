@@ -44,12 +44,15 @@ const toDraft = (fieldName) => {
 const buildPositionFieldName = (sourcePrefix, { tag, positionFrom, positionTo }) => {
   if (!/^\d{1,2}$/.test(positionFrom)) return '';
 
+  // An end equal to the start is the single position.
+  const isRange = positionTo !== '' && Number(positionTo) !== Number(positionFrom);
+
   return assembleMarcFieldName({
     sourcePrefix,
     tag: isLeaderTag(tag) ? MARC_LEADER_TAG : tag,
     target: MARC_TARGETS.POSITION,
     position: Number(positionFrom),
-    endPosition: positionTo === '' ? undefined : Number(positionTo),
+    endPosition: isRange ? Number(positionTo) : undefined,
   }) ?? '';
 };
 
@@ -104,14 +107,16 @@ export const MarcFieldControl = ({ sourcePrefix, value, onFieldChange, index }) 
     && (draft.tag.length === TAG_LENGTH || tagTouched);
   const subfieldInvalid = draft.subfield.length === SUBFIELD_LENGTH && !/^[a-z0-9]$/i.test(draft.subfield);
   const indicatorInvalid = (indicator) => indicator.length === INDICATOR_LENGTH && !/^[\\a-z0-9]$/i.test(indicator);
-  const positionRangeInvalid = draft.positionTo !== '' && draft.positionFrom !== '' && Number(draft.positionTo) <= Number(draft.positionFrom);
+  const positionRangeInvalid = draft.positionTo !== '' && draft.positionFrom !== '' && Number(draft.positionTo) < Number(draft.positionFrom);
   const positionStartMissing = draft.positionFrom === '' && draft.positionTo !== '';
   const positionFromErrorId = getPositionErrorId(draft.tag, draft.positionFrom)
     ?? (positionStartMissing ? 'ui-plugin-query-builder.marc.validation.positionStart' : null);
   const positionToErrorId = getPositionErrorId(draft.tag, draft.positionTo)
     ?? (positionRangeInvalid ? 'ui-plugin-query-builder.marc.validation.positionRange' : null);
   const positionFromError = positionFromErrorId && <FormattedMessage id={positionFromErrorId} />;
-  const positionToError = positionToErrorId && <FormattedMessage id={positionToErrorId} />;
+  const positionToError = positionToErrorId && (
+    <FormattedMessage id={positionToErrorId} values={{ start: padPosition(draft.positionFrom) }} />
+  );
 
   return (
     <div className={css.marcFieldControl} data-testid={`marc-field-${index}`}>
