@@ -36,5 +36,22 @@ describe('marcFieldOperators', () => {
         OPERATORS.NOT_IN,
       ]);
     });
+
+    it('returns eq/ne/in/nin/empty for a single position', () => {
+      const expected = [OPERATORS.EQUAL, OPERATORS.NOT_EQUAL, OPERATORS.IN, OPERATORS.NOT_IN, OPERATORS.EMPTY];
+
+      expect(getMarcOperators('marc_008_p06')).toEqual(expected);
+      expect(getMarcOperators('marc_ldr_p06')).toEqual(expected);
+    });
+
+    it('adds contains/starts_with for a position range, in the acceptance-test order', () => {
+      const expected = [
+        OPERATORS.EQUAL, OPERATORS.NOT_EQUAL, OPERATORS.IN, OPERATORS.NOT_IN,
+        OPERATORS.CONTAINS, OPERATORS.STARTS_WITH, OPERATORS.EMPTY,
+      ];
+
+      expect(getMarcOperators('marc_008_p06_08')).toEqual(expected);
+      expect(getMarcOperators('marc_ldr_p06_07')).toEqual(expected);
+    });
   });
 });

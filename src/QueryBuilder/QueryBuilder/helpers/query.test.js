@@ -1141,3 +1141,86 @@ describe('fqlQueryToSource() value fetching', () => {
     ]);
   });
 });
+
+describe('MARC blank-byte serialization (\\ <-> #)', () => {
+  it('converts a backslash to # for a MARC position field on the way out', () => {
+    const source = [{
+      boolean: { current: '' },
+      field: { current: 'marc_008_p35_37' },
+      operator: { current: OPERATORS.EQUAL },
+      value: { current: 'e\\g' },
+    }];
+
+    expect(sourceToFqlQuery(source)).toEqual({ marc_008_p35_37: { $eq: 'e#g' } });
+  });
+
+  it('converts every backslash in an in/nin list for a MARC position field', () => {
+    const source = [{
+      boolean: { current: '' },
+      field: { current: 'marc_ldr_p06' },
+      operator: { current: OPERATORS.IN },
+      value: { current: '\\,a' },
+    }];
+
+    expect(sourceToFqlQuery(source)).toEqual({ marc_ldr_p06: { $in: ['#', 'a'] } });
+  });
+
+  it('leaves a non-MARC field\'s backslash untouched', () => {
+    const source = [{
+      boolean: { current: '' },
+      field: { current: 'title' },
+      operator: { current: OPERATORS.EQUAL },
+      value: { current: 'a\\b' },
+    }];
+
+    expect(sourceToFqlQuery(source)).toEqual({ title: { $eq: 'a\\b' } });
+  });
+
+  it('converts # to a backslash for a MARC position field on the way in', async () => {
+    const result = await fqlQueryToSource({
+      initialValues: { marc_008_p35_37: { $eq: 'e#g' } },
+      fieldOptions,
+      intl: { formatMessage: jest.fn() },
+      getDataOptionsWithFetching: jest.fn(),
+    });
+
+    expect(result[0].value.current).toBe('e\\g');
+  });
+
+  it('round-trips an in-list value back to backslashes', async () => {
+    const result = await fqlQueryToSource({
+      initialValues: { marc_ldr_p06: { $in: ['#', 'a'] } },
+      fieldOptions,
+      intl: { formatMessage: jest.fn() },
+      getDataOptionsWithFetching: jest.fn(),
+    });
+
+    expect(result[0].value.current).toEqual(['\\', 'a']);
+  });
+
+  it('converts an array-of-strings value (the shape a reopened saved query produces) on the way out', () => {
+    const source = [{
+      boolean: { current: '' },
+      field: { current: 'marc_ldr_p06' },
+      operator: { current: OPERATORS.IN },
+      value: { current: ['\\', 'a'] },
+    }];
+
+    expect(sourceToFqlQuery(source)).toEqual({ marc_ldr_p06: { $in: ['#', 'a'] } });
+  });
+
+  it('round-trips a value through incoming then outgoing unchanged (full circle, not just one direction)', async () => {
+    const incoming = await fqlQueryToSource({
+      initialValues: { marc_008_p35_37: { $eq: '#g#' } },
+      fieldOptions,
+      intl: { formatMessage: jest.fn() },
+      getDataOptionsWithFetching: jest.fn(),
+    });
+
+    expect(incoming[0].value.current).toBe('\\g\\');
+
+    const outgoing = sourceToFqlQuery([{ ...incoming[0], boolean: { current: '' } }]);
+
+    expect(outgoing).toEqual({ marc_008_p35_37: { $eq: '#g#' } });
+  });
+});

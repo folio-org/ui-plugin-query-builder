@@ -4,6 +4,7 @@ import '@testing-library/jest-dom/extend-expect';
 
 import { getTableMetadata, handleDeletedRecords } from './helpers';
 import { formatValueByDataType } from './utils';
+import { DATA_TYPES } from '../../constants/dataTypes';
 
 jest.mock('./utils', () => ({
   __esModule: true,
@@ -167,6 +168,28 @@ describe('getTableMetadata (pure metadata)', () => {
     expect(defaultVisibleColumns).toContain('marc_245_ind1_0');
     // ...and locked visible: de-selecting it would drop it from the fetch/data and it couldn't be re-added.
     expect(marcColumn.readOnly).toBe(true);
+  });
+
+  it('synthesizes a result column for a MARC position field present in the returned data', () => {
+    const entityType = {
+      columns: [
+        { labelAlias: 'Title', name: 'title', visibleByDefault: true, dataType: { dataType: 'stringType' } },
+      ],
+    };
+
+    const { defaultColumns, columnMapping } = getTableMetadata(
+      entityType,
+      [],
+      intl,
+      [{ marc_008_p35_37: ['eng'] }],
+    );
+
+    expect(columnMapping.marc_008_p35_37).toBe('MARC 008/35-37');
+    expect(defaultColumns.find((c) => c.value === 'marc_008_p35_37')).toMatchObject({
+      selected: true,
+      readOnly: true,
+      dataType: DATA_TYPES.JsonbArrayType,
+    });
   });
 
   it('does not synthesize a MARC column already declared on the entity type, or non-MARC data keys', () => {
