@@ -18,8 +18,7 @@ import {
 } from '../../../../constants/dataTypes';
 import { OPERATORS } from '../../../../constants/operators';
 import useTenantTimezone from '../../../../hooks/useTenantTimezone';
-import { getMarcPositionRangeLabel, getMarcPositionWidth, isMarcPositionTarget } from '../../helpers/marcFields';
-import { getTransformedValue } from '../../helpers/query';
+import { getMarcValueError, getMarcValueHint } from '../../helpers/marcValueValidation';
 import { hasValueOptions, staticBooleanOptions } from '../../helpers/selectOptions';
 import { SelectionContainer } from '../SelectionContainer/SelectionContainer';
 
@@ -124,7 +123,7 @@ export const DataTypeInput = ({
 
   const { tenantTimezone: timezone } = useTenantTimezone();
 
-  const textControl = ({ dataTestId, type = 'text', value: inputValue, textClass, warning, marginBottom0 }) => {
+  const textControl = ({ dataTestId, type = 'text', value: inputValue, textClass, error, marginBottom0 }) => {
     const onKeyDown = (event) => {
       // prevent typing e, +, - in number type
       if (type === 'number' && (event.keyCode === 69 || event.keyCode === 187 || event.keyCode === 189)) {
@@ -140,7 +139,7 @@ export const DataTypeInput = ({
         type={type}
         className={textClass}
         value={inputValue}
-        warning={warning}
+        error={error}
         marginBottom0={marginBottom0}
         {...rest}
       />
@@ -240,24 +239,24 @@ export const DataTypeInput = ({
       index,
     );
 
-    if (isMarcPositionTarget(fieldName)) {
-      const width = getMarcPositionWidth(fieldName);
-      const range = getMarcPositionRangeLabel(fieldName);
-      const transformedValue = isInRelatedOperator ? getTransformedValue(value) : value;
-      const tokens = Array.isArray(transformedValue) ? transformedValue : [transformedValue];
-      const isPatternOperator = [OPERATORS.CONTAINS, OPERATORS.STARTS_WITH].includes(operator);
-      const hasLengthMismatch = !isPatternOperator && Boolean(value) && tokens.some((token) => String(token ?? '').length !== width);
+    // The Leader and 006/007/008 take a backslash for a blank, so they get a reminder under the box that turns
+    // into an error (which also blocks the query) when the value breaks the rules.
+    const marcValueHint = getMarcValueHint({ fieldName, operator });
 
-      const warning = hasLengthMismatch
-        ? <FormattedMessage id="ui-plugin-query-builder.marc.position.hint" values={{ width, range }} />
-        : undefined;
+    if (marcValueHint) {
+      const marcValueError = getMarcValueError({ fieldName, operator, value });
 
       return (
         <div className={classNames(className, css.marcPositionValue)}>
-          {textControl({ dataTestId: `data-input-text-${testIdPostfix}`, value, warning, marginBottom0: true })}
-          {!hasLengthMismatch && (
+          {textControl({
+            dataTestId: `data-input-text-${testIdPostfix}`,
+            value,
+            error: marcValueError && <FormattedMessage id={marcValueError.id} values={marcValueError.values} />,
+            marginBottom0: true,
+          })}
+          {!marcValueError && (
             <div className={css.marcPositionHint}>
-              <FormattedMessage id="ui-plugin-query-builder.marc.position.hint" values={{ width, range }} />
+              <FormattedMessage id={marcValueHint.id} values={marcValueHint.values} />
             </div>
           )}
         </div>

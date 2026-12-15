@@ -486,6 +486,9 @@ describe('DataTypeInput with organization Pluggable', () => {
 
 describe('DataTypeInput MARC position controls', () => {
   const HINT_ID = 'ui-plugin-query-builder.marc.position.hint';
+  const PATTERN_HINT_ID = 'ui-plugin-query-builder.marc.position.hintPattern';
+  const WHOLE_HINT_ID = 'ui-plugin-query-builder.marc.blank.hint';
+  const BLANK_ERROR_ID = 'ui-plugin-query-builder.marc.validation.blank';
 
   const hintCallsFor = () => FormattedMessage.mock.calls
     .map(([props]) => props)
@@ -539,8 +542,8 @@ describe('DataTypeInput MARC position controls', () => {
     expect(hintCallsFor()).toEqual([]);
   });
 
-  it('warns when a single value is the wrong length for the range', () => {
-    const { getByRole, queryByTestId } = renderDataTypeInput({
+  it('shows an error when a single value is the wrong length for the range', () => {
+    const { getByRole, getByTestId, queryByTestId } = renderDataTypeInput({
       fieldName: 'marc_008_p35_37',
       dataType: DATA_TYPES.StringType,
       operator: OPERATORS.EQUAL,
@@ -549,11 +552,12 @@ describe('DataTypeInput MARC position controls', () => {
     });
 
     expect(getByRole('alert')).toHaveTextContent(HINT_ID);
+    expect(getByTestId('data-input-text-stringType')).toHaveAttribute('aria-invalid', 'true');
     // No separate, unassociated warning element alongside the accessible one.
     expect(queryByTestId('marc-position-warning')).not.toBeInTheDocument();
   });
 
-  it('hides the hint while the warning is showing, so the sentence appears only once', () => {
+  it('hides the hint while the error is showing, so the sentence appears only once', () => {
     const { getAllByText, getByRole } = renderDataTypeInput({
       fieldName: 'marc_008_p35_37',
       dataType: DATA_TYPES.StringType,
@@ -566,7 +570,7 @@ describe('DataTypeInput MARC position controls', () => {
     expect(getByRole('alert')).toHaveTextContent(HINT_ID);
   });
 
-  it('does not warn once the value matches the width', () => {
+  it('shows no error once the value matches the width', () => {
     const { getByRole } = renderDataTypeInput({
       fieldName: 'marc_008_p35_37',
       dataType: DATA_TYPES.StringType,
@@ -578,7 +582,7 @@ describe('DataTypeInput MARC position controls', () => {
     expect(getByRole('alert')).toBeEmptyDOMElement();
   });
 
-  it('warns when any one value in an in/nin list is the wrong length, not just the first', () => {
+  it('shows an error when any one value in an in/nin list is the wrong length, not just the first', () => {
     const { getByRole } = renderDataTypeInput({
       fieldName: 'marc_008_p35_37',
       dataType: DATA_TYPES.StringType,
@@ -590,7 +594,7 @@ describe('DataTypeInput MARC position controls', () => {
     expect(getByRole('alert')).toHaveTextContent(HINT_ID);
   });
 
-  it('warns when the first value (not just a later one) in an in/nin list is the wrong length', () => {
+  it('shows an error when the first value (not just a later one) in an in/nin list is the wrong length', () => {
     const { getByRole } = renderDataTypeInput({
       fieldName: 'marc_008_p35_37',
       dataType: DATA_TYPES.StringType,
@@ -602,7 +606,7 @@ describe('DataTypeInput MARC position controls', () => {
     expect(getByRole('alert')).toHaveTextContent(HINT_ID);
   });
 
-  it('does not warn when every value in an in/nin list matches the width', () => {
+  it('shows no error when every value in an in/nin list matches the width', () => {
     const { getByRole } = renderDataTypeInput({
       fieldName: 'marc_008_p35_37',
       dataType: DATA_TYPES.StringType,
@@ -616,7 +620,7 @@ describe('DataTypeInput MARC position controls', () => {
 
   it('measures an eq value with a comma as a single token, not a comma-split list', () => {
     // 'a,b' is 3 characters; measured as one eq value against a 3-byte range it's an exact match. Splitting
-    // it on the comma (as in/nin values are split) would wrongly produce two 1-char tokens and warn.
+    // it on the comma (as in/nin values are split) would wrongly produce two 1-char tokens and flag it.
     const { getByRole } = renderDataTypeInput({
       fieldName: 'marc_008_p35_37',
       dataType: DATA_TYPES.StringType,
@@ -628,7 +632,7 @@ describe('DataTypeInput MARC position controls', () => {
     expect(getByRole('alert')).toBeEmptyDOMElement();
   });
 
-  it('still comma-splits an in-list value supplied as an array (reopened saved query shape)', () => {
+  it('checks each item of an in-list value supplied as an array (reopened saved query shape)', () => {
     const { getByRole } = renderDataTypeInput({
       fieldName: 'marc_008_p35_37',
       dataType: DATA_TYPES.StringType,
@@ -640,7 +644,7 @@ describe('DataTypeInput MARC position controls', () => {
     expect(getByRole('alert')).toHaveTextContent(HINT_ID);
   });
 
-  it('does not show the length-mismatch warning for contains/starts_with on a range, even with a short value', () => {
+  it('accepts a short value for contains on a range', () => {
     const { queryByRole } = renderDataTypeInput({
       fieldName: 'marc_008_p16_17',
       dataType: DATA_TYPES.StringType,
@@ -652,7 +656,7 @@ describe('DataTypeInput MARC position controls', () => {
     expect(queryByRole('alert')).toBeEmptyDOMElement();
   });
 
-  it('does not show the length-mismatch warning for starts_with on a range, even with a short value', () => {
+  it('accepts a short value for starts_with on a range', () => {
     const { queryByRole } = renderDataTypeInput({
       fieldName: 'marc_008_p16_17',
       dataType: DATA_TYPES.StringType,
@@ -664,7 +668,7 @@ describe('DataTypeInput MARC position controls', () => {
     expect(queryByRole('alert')).toBeEmptyDOMElement();
   });
 
-  it('still shows the length-mismatch warning for equals on the same range with a short value', () => {
+  it('still shows the length error for equals on the same range with a short value', () => {
     const { getByRole } = renderDataTypeInput({
       fieldName: 'marc_008_p16_17',
       dataType: DATA_TYPES.StringType,
@@ -674,5 +678,164 @@ describe('DataTypeInput MARC position controls', () => {
     });
 
     expect(getByRole('alert')).toHaveTextContent(HINT_ID);
+  });
+
+  it('shows no error and no aria-invalid while the value is right', () => {
+    const { getByTestId } = renderDataTypeInput({
+      fieldName: 'marc_008_p35_37',
+      dataType: DATA_TYPES.StringType,
+      operator: OPERATORS.EQUAL,
+      value: 'e\\g',
+      onChange: jest.fn(),
+    });
+
+    expect(getByTestId('data-input-text-stringType')).not.toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('shows the Leader its position hint too', () => {
+    const { getByText } = renderDataTypeInput({
+      fieldName: 'marc_ldr_p05_07',
+      dataType: DATA_TYPES.StringType,
+      operator: OPERATORS.EQUAL,
+      value: '',
+      onChange: jest.fn(),
+    });
+
+    expect(getByText(HINT_ID)).toBeInTheDocument();
+    expect(hintCallsFor()).toEqual([
+      expect.objectContaining({ values: { width: 3, range: '05-07' } }),
+    ]);
+  });
+
+  it('describes the 1-to-width rule, not the exact width, for contains on a range', () => {
+    const { getByText, queryByText } = renderDataTypeInput({
+      fieldName: 'marc_008_p35_37',
+      dataType: DATA_TYPES.StringType,
+      operator: OPERATORS.CONTAINS,
+      value: '',
+      onChange: jest.fn(),
+    });
+
+    expect(getByText(PATTERN_HINT_ID)).toBeInTheDocument();
+    expect(queryByText(HINT_ID)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [OPERATORS.CONTAINS],
+    [OPERATORS.STARTS_WITH],
+  ])('shows an error when a %s value is longer than the range', (operator) => {
+    const { getByRole, getByTestId } = renderDataTypeInput({
+      fieldName: 'marc_008_p35_37',
+      dataType: DATA_TYPES.StringType,
+      operator,
+      value: 'engl',
+      onChange: jest.fn(),
+    });
+
+    expect(getByRole('alert')).toHaveTextContent(PATTERN_HINT_ID);
+    expect(getByTestId('data-input-text-stringType')).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it.each([
+    ['a #', 'e#g'],
+    ['a space', 'e g'],
+  ])('rejects %s in a position value, saying to use \\ instead', (_label, value) => {
+    const { getByRole, getByTestId, getAllByText } = renderDataTypeInput({
+      fieldName: 'marc_008_p35_37',
+      dataType: DATA_TYPES.StringType,
+      operator: OPERATORS.EQUAL,
+      value,
+      onChange: jest.fn(),
+    });
+
+    expect(getByRole('alert')).toHaveTextContent(BLANK_ERROR_ID);
+    expect(getByTestId('data-input-text-stringType')).toHaveAttribute('aria-invalid', 'true');
+    // The error replaces the hint rather than stacking with it.
+    expect(getAllByText(BLANK_ERROR_ID)).toHaveLength(1);
+  });
+
+  it('rejects a # in an in list even when every value is the right length', () => {
+    const { getByRole } = renderDataTypeInput({
+      fieldName: 'marc_ldr_p06',
+      dataType: DATA_TYPES.StringType,
+      operator: OPERATORS.IN,
+      value: 'a,#',
+      onChange: jest.fn(),
+    });
+
+    expect(getByRole('alert')).toHaveTextContent(BLANK_ERROR_ID);
+  });
+
+  it.each([
+    ['marc_006'],
+    ['marc_007'],
+    ['marc_008'],
+  ])('reminds to use \\ for blanks under a whole %s value', (fieldName) => {
+    const { getByText, queryByText } = renderDataTypeInput({
+      fieldName,
+      dataType: DATA_TYPES.StringType,
+      operator: OPERATORS.CONTAINS,
+      value: '',
+      onChange: jest.fn(),
+    });
+
+    expect(getByText(WHOLE_HINT_ID)).toBeInTheDocument();
+    expect(queryByText(HINT_ID)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['marc_001'],
+    ['marc_005'],
+    ['marc_009'],
+    ['marc_245'],
+    ['marc_245_a'],
+  ])('shows no blank reminder under %s', (fieldName) => {
+    const { queryByText } = renderDataTypeInput({
+      fieldName,
+      dataType: DATA_TYPES.StringType,
+      operator: OPERATORS.CONTAINS,
+      value: '',
+      onChange: jest.fn(),
+    });
+
+    expect(queryByText(WHOLE_HINT_ID)).not.toBeInTheDocument();
+  });
+
+  it('rejects a space in a whole 008 value and hides the reminder while showing the error', () => {
+    const { getByRole, getByTestId, queryByText } = renderDataTypeInput({
+      fieldName: 'marc_008',
+      dataType: DATA_TYPES.StringType,
+      operator: OPERATORS.CONTAINS,
+      value: '1985 nyu',
+      onChange: jest.fn(),
+    });
+
+    expect(getByRole('alert')).toHaveTextContent(BLANK_ERROR_ID);
+    expect(getByTestId('data-input-text-stringType')).toHaveAttribute('aria-invalid', 'true');
+    expect(queryByText(WHOLE_HINT_ID)).not.toBeInTheDocument();
+  });
+
+  it('accepts backslash blanks of any length in a whole 008 value', () => {
+    const { getByRole } = renderDataTypeInput({
+      fieldName: 'marc_008',
+      dataType: DATA_TYPES.StringType,
+      operator: OPERATORS.CONTAINS,
+      value: '1985\\\\nyu',
+      onChange: jest.fn(),
+    });
+
+    expect(getByRole('alert')).toBeEmptyDOMElement();
+  });
+
+  it('does not check a space in a whole 245 value', () => {
+    const { getByRole } = renderDataTypeInput({
+      fieldName: 'marc_245',
+      dataType: DATA_TYPES.StringType,
+      operator: OPERATORS.CONTAINS,
+      value: 'the art of',
+      onChange: jest.fn(),
+    });
+
+    expect(getByRole('alert')).toBeEmptyDOMElement();
   });
 });

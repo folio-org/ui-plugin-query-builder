@@ -18,6 +18,7 @@
 * [UILISTS-269](https://folio-org.atlassian.net/browse/UILISTS-269) Lists app: "Refresh list" loading status is not announced to screen readers
 * [UIPQB-294](https://folio-org.atlassian.net/browse/UIPQB-294) Hitting the "Run & Save query" action is not announced by the screenreader
 * [UIPQB-302](https://folio-org.atlassian.net/browse/UIPQB-302) Support MARC byte-position querying (control fields and the Leader)
+* [UIPQB-307](https://folio-org.atlassian.net/browse/UIPQB-307) Use `\` for MARC blanks and block invalid byte-position values
 
 ## [3.0.2](https://github.com/folio-org/ui-plugin-query-builder/tree/v3.0.2) (2026-06-03)
 * [UIPQB-279](https://folio-org.atlassian.net/browse/UIPQB-279) Add support for fields containing a valueSourceApi property without a source property

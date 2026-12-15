@@ -1142,43 +1142,41 @@ describe('fqlQueryToSource() value fetching', () => {
   });
 });
 
-describe('MARC blank-byte serialization (\\ <-> #)', () => {
-  it('converts a backslash to # for a MARC position field on the way out', () => {
-    const source = [{
-      boolean: { current: '' },
-      field: { current: 'marc_008_p35_37' },
-      operator: { current: OPERATORS.EQUAL },
-      value: { current: 'e\\g' },
-    }];
+describe('MARC blank bytes are sent and shown exactly as typed', () => {
+  const toSource = (field, operator, value) => [{
+    boolean: { current: '' },
+    field: { current: field },
+    operator: { current: operator },
+    value: { current: value },
+  }];
 
-    expect(sourceToFqlQuery(source)).toEqual({ marc_008_p35_37: { $eq: 'e#g' } });
+  it('sends a backslash in a MARC position value as is', () => {
+    expect(sourceToFqlQuery(toSource('marc_008_p35_37', OPERATORS.EQUAL, 'e\\g')))
+      .toEqual({ marc_008_p35_37: { $eq: 'e\\g' } });
   });
 
-  it('converts every backslash in an in/nin list for a MARC position field', () => {
-    const source = [{
-      boolean: { current: '' },
-      field: { current: 'marc_ldr_p06' },
-      operator: { current: OPERATORS.IN },
-      value: { current: '\\,a' },
-    }];
+  it('sends every backslash in an in/nin list for a MARC position field as is', () => {
+    expect(sourceToFqlQuery(toSource('marc_ldr_p06', OPERATORS.IN, '\\,a')))
+      .toEqual({ marc_ldr_p06: { $in: ['\\', 'a'] } });
+  });
 
-    expect(sourceToFqlQuery(source)).toEqual({ marc_ldr_p06: { $in: ['#', 'a'] } });
+  it('sends an array-of-strings value (the shape a reopened saved query produces) as is', () => {
+    expect(sourceToFqlQuery(toSource('marc_ldr_p06', OPERATORS.IN, ['\\', 'a'])))
+      .toEqual({ marc_ldr_p06: { $in: ['\\', 'a'] } });
+  });
+
+  it('sends a backslash in a whole 008 value as is', () => {
+    expect(sourceToFqlQuery(toSource('marc_008', OPERATORS.CONTAINS, '1985\\\\nyu')))
+      .toEqual({ marc_008: { $contains: '1985\\\\nyu' } });
   });
 
   it('leaves a non-MARC field\'s backslash untouched', () => {
-    const source = [{
-      boolean: { current: '' },
-      field: { current: 'title' },
-      operator: { current: OPERATORS.EQUAL },
-      value: { current: 'a\\b' },
-    }];
-
-    expect(sourceToFqlQuery(source)).toEqual({ title: { $eq: 'a\\b' } });
+    expect(sourceToFqlQuery(toSource('title', OPERATORS.EQUAL, 'a\\b'))).toEqual({ title: { $eq: 'a\\b' } });
   });
 
-  it('converts # to a backslash for a MARC position field on the way in', async () => {
+  it('shows a saved backslash in a MARC position value as is', async () => {
     const result = await fqlQueryToSource({
-      initialValues: { marc_008_p35_37: { $eq: 'e#g' } },
+      initialValues: { marc_008_p35_37: { $eq: 'e\\g' } },
       fieldOptions,
       intl: { formatMessage: jest.fn() },
       getDataOptionsWithFetching: jest.fn(),
@@ -1187,9 +1185,9 @@ describe('MARC blank-byte serialization (\\ <-> #)', () => {
     expect(result[0].value.current).toBe('e\\g');
   });
 
-  it('round-trips an in-list value back to backslashes', async () => {
+  it('shows a saved in-list of backslashes as is', async () => {
     const result = await fqlQueryToSource({
-      initialValues: { marc_ldr_p06: { $in: ['#', 'a'] } },
+      initialValues: { marc_ldr_p06: { $in: ['\\', 'a'] } },
       fieldOptions,
       intl: { formatMessage: jest.fn() },
       getDataOptionsWithFetching: jest.fn(),
@@ -1198,29 +1196,70 @@ describe('MARC blank-byte serialization (\\ <-> #)', () => {
     expect(result[0].value.current).toEqual(['\\', 'a']);
   });
 
-  it('converts an array-of-strings value (the shape a reopened saved query produces) on the way out', () => {
-    const source = [{
-      boolean: { current: '' },
-      field: { current: 'marc_ldr_p06' },
-      operator: { current: OPERATORS.IN },
-      value: { current: ['\\', 'a'] },
-    }];
-
-    expect(sourceToFqlQuery(source)).toEqual({ marc_ldr_p06: { $in: ['#', 'a'] } });
-  });
-
-  it('round-trips a value through incoming then outgoing unchanged (full circle, not just one direction)', async () => {
-    const incoming = await fqlQueryToSource({
+  it('no longer turns a saved # back into a backslash, so the value can be flagged', async () => {
+    const result = await fqlQueryToSource({
       initialValues: { marc_008_p35_37: { $eq: '#g#' } },
       fieldOptions,
       intl: { formatMessage: jest.fn() },
       getDataOptionsWithFetching: jest.fn(),
     });
 
-    expect(incoming[0].value.current).toBe('\\g\\');
+    expect(result[0].value.current).toBe('#g#');
+  });
 
-    const outgoing = sourceToFqlQuery([{ ...incoming[0], boolean: { current: '' } }]);
+  it('round-trips a value through incoming then outgoing unchanged', async () => {
+    const incoming = await fqlQueryToSource({
+      initialValues: { marc_008_p35_37: { $eq: '\\g\\' } },
+      fieldOptions,
+      intl: { formatMessage: jest.fn() },
+      getDataOptionsWithFetching: jest.fn(),
+    });
 
-    expect(outgoing).toEqual({ marc_008_p35_37: { $eq: '#g#' } });
+    expect(sourceToFqlQuery([{ ...incoming[0], boolean: { current: '' } }]))
+      .toEqual({ marc_008_p35_37: { $eq: '\\g\\' } });
+  });
+});
+
+describe('isQueryValid for Leader and 006/007/008 values', () => {
+  const toSource = (field, operator, value) => [{
+    [COLUMN_KEYS.FIELD]: { current: field },
+    [COLUMN_KEYS.OPERATOR]: { current: operator },
+    [COLUMN_KEYS.VALUE]: { current: value },
+  }];
+
+  it.each([
+    ['a value shorter than the range', 'marc_008_p35_37', OPERATORS.EQUAL, 'ab'],
+    ['a value longer than the range', 'marc_008_p35_37', OPERATORS.NOT_EQUAL, 'abcd'],
+    ['one wrong-length value in an in list', 'marc_008_p35_37', OPERATORS.IN, 'eng,x'],
+    ['a contains value longer than the range', 'marc_008_p35_37', OPERATORS.CONTAINS, 'engl'],
+    ['a # in a position value', 'marc_008_p06', OPERATORS.EQUAL, '#'],
+    ['a space in a whole 008 value', 'marc_008', OPERATORS.CONTAINS, '1985 nyu'],
+    ['a # in a Leader value', 'marc_ldr_p06', OPERATORS.IN, 'a,#'],
+  ])('is not valid with %s', (_label, field, operator, value) => {
+    expect(isQueryValid(toSource(field, operator, value))).toBe(false);
+  });
+
+  it.each([
+    ['an exact-width value', 'marc_008_p35_37', OPERATORS.EQUAL, 'eng'],
+    ['a backslash blank', 'marc_008_p06', OPERATORS.EQUAL, '\\'],
+    ['a short contains value', 'marc_008_p35_37', OPERATORS.CONTAINS, 'e'],
+    ['an in list of exact-width values', 'marc_008_p35_37', OPERATORS.IN, 'eng,\\\\\\'],
+    ['a whole 008 value with backslashes', 'marc_008', OPERATORS.CONTAINS, '1985\\\\\\\\nyu'],
+    ['a whole 245 value with a space', 'marc_245', OPERATORS.CONTAINS, 'a b'],
+  ])('is valid with %s', (_label, field, operator, value) => {
+    expect(isQueryValid(toSource(field, operator, value))).toBe(true);
+  });
+
+  it('does not look at the value of an is-empty condition', () => {
+    expect(isQueryValid(toSource('marc_008_p35_37', OPERATORS.EMPTY, true))).toBe(true);
+  });
+
+  it('is not valid when only one of several rows has a bad value', () => {
+    const source = [
+      ...toSource('title', OPERATORS.EQUAL, 'abc'),
+      ...toSource('marc_008_p35_37', OPERATORS.EQUAL, 'ab'),
+    ];
+
+    expect(isQueryValid(source)).toBe(false);
   });
 });

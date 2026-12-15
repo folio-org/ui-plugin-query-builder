@@ -18,9 +18,9 @@ import {
 import {
   getMarcColumnLabel,
   isMarcFieldName,
-  isMarcPositionTarget,
   MARC_VALUE_DATA_TYPE,
 } from './marcFields';
+import { getMarcValueError } from './marcValueValidation';
 import { getBooleanOperatorLabel, getOperatorSymbol } from './operatorLabels';
 import upgradeInitialValues from './upgradeInitialValues';
 import { valueBuilder } from './valueBuilder';
@@ -125,9 +125,16 @@ export const isQueryValid = (source) => {
     return Boolean(value);
   };
 
+  const hasMarcValueError = (item) => Boolean(getMarcValueError({
+    fieldName: item[COLUMN_KEYS.FIELD].current,
+    operator: item[COLUMN_KEYS.OPERATOR].current,
+    value: item[COLUMN_KEYS.VALUE].current,
+  }));
+
   return source.length > 0 && source.every(item => item[COLUMN_KEYS.FIELD].current
     && item[COLUMN_KEYS.OPERATOR].current
-    && isValueValid(item[COLUMN_KEYS.VALUE].current));
+    && isValueValid(item[COLUMN_KEYS.VALUE].current)
+    && !hasMarcValueError(item));
 };
 
 export const getTransformedValue = (val) => {
@@ -153,37 +160,12 @@ const unescapeRegex = (value) => {
   return value?.replace(cleanerRegex, '').replace(/\\(.)/g, '$1');
 };
 
-// The UI always displays/stores a blank MARC byte as '\', matching the indicator-blank convention elsewhere in this file.
-const toPositionStorageValue = (value) => {
-  if (typeof value === 'string') {
-    return value.replace(/\\/g, '#');
-  }
-
-  if (Array.isArray(value)) {
-    return value.map((item) => (typeof item === 'string' ? item.replace(/\\/g, '#') : item));
-  }
-
-  return value;
-};
-
-const toPositionDisplayValue = (value) => {
-  if (typeof value === 'string') {
-    return value.replace(/#/g, '\\');
-  }
-
-  if (Array.isArray(value)) {
-    return value.map((item) => (typeof item === 'string' ? item.replace(/#/g, '\\') : item));
-  }
-
-  return value;
-};
-
 const getQueryOperand = (item) => {
   let queryOperand = {};
 
   const field = item.field.current;
   const operator = item.operator.current;
-  const value = isMarcPositionTarget(field) ? toPositionStorageValue(item.value.current) : item.value.current;
+  const value = item.value.current;
 
   switch (operator) {
     case OPERATORS.EQUAL:
@@ -383,7 +365,7 @@ const getFormattedSourceField = ({
         options: getOperatorOptions({ dataType: DATA_TYPES.MarcType, fieldName: field, intl }),
         current: operator,
       },
-      value: { current: isMarcPositionTarget(field) ? toPositionDisplayValue(value) : value, options: undefined },
+      value: { current: value, options: undefined },
     };
   }
 

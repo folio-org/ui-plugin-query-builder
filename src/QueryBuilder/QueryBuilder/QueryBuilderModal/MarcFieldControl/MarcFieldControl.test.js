@@ -265,6 +265,19 @@ describe('MarcFieldControl (Tag-box-driven position model)', () => {
     });
   });
 
+  it.each(['000', '001', '002', '003', '004', '005', '009'])(
+    'does not offer position boxes for control field %s, only the 006/007/008 and the Leader',
+    (tag) => {
+      const { onFieldChange } = setup();
+
+      userEvent.type(screen.getByTestId('marc-tag-0'), tag);
+
+      expect(screen.queryByTestId('marc-position-from-0')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('marc-position-to-0')).not.toBeInTheDocument();
+      expect(onFieldChange).toHaveBeenLastCalledWith(`marc_${tag}`);
+    },
+  );
+
   it('does not show position boxes, or subfield/indicator boxes, for tag 000', () => {
     render(<MarcFieldControl {...defaultProps} />);
 
