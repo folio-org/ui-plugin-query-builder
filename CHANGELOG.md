@@ -19,7 +19,6 @@
 * [UIPQB-294](https://folio-org.atlassian.net/browse/UIPQB-294) Hitting the "Run & Save query" action is not announced by the screenreader
 * [UIPQB-302](https://folio-org.atlassian.net/browse/UIPQB-302) Support MARC byte-position querying (control fields and the Leader)
 * [UIPQB-307](https://folio-org.atlassian.net/browse/UIPQB-307) Use `\` for MARC blanks and block invalid byte-position values
-* [UIPQB-307](https://folio-org.atlassian.net/browse/UIPQB-307) Show MARC position and length errors once the entry is finished, reset the Operator on a Tag change, hide Indicator and Subfield as soon as the Tag is being typed as the Leader, and label Leader positions `MARC LDR/nn`
 
 ## [3.0.2](https://github.com/folio-org/ui-plugin-query-builder/tree/v3.0.2) (2026-06-03)
 * [UIPQB-279](https://folio-org.atlassian.net/browse/UIPQB-279) Add support for fields containing a valueSourceApi property without a source property
