@@ -223,8 +223,8 @@ describe('marcFields helpers', () => {
       ['marc_bib.marc_245_a', 'MARC 245$a'],
       ['marc_008_p06', 'MARC 008/06'],
       ['marc_008_p35_37', 'MARC 008/35-37'],
-      ['marc_ldr_p06', 'MARC ldr/06'],
-      ['marc_ldr_p00_04', 'MARC ldr/00-04'],
+      ['marc_ldr_p06', 'MARC LDR/06'],
+      ['marc_ldr_p00_04', 'MARC LDR/00-04'],
     ])('labels %s as "%s"', (name, label) => {
       expect(getMarcColumnLabel(name)).toBe(label);
     });

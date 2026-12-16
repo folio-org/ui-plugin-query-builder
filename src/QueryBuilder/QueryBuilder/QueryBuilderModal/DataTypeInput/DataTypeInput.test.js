@@ -1,4 +1,6 @@
-import { render, cleanup, fireEvent, waitFor } from '@testing-library/react';
+import { useState } from 'react';
+import { render, cleanup, fireEvent, waitFor, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { noop } from 'lodash';
 import { FormattedMessage } from 'react-intl';
 import { QueryClient, QueryClientProvider } from 'react-query';
@@ -837,5 +839,83 @@ describe('DataTypeInput MARC position controls', () => {
     });
 
     expect(getByRole('alert')).toBeEmptyDOMElement();
+  });
+});
+
+describe('DataTypeInput MARC length errors wait for the value to be finished', () => {
+  const HINT_ID = 'ui-plugin-query-builder.marc.position.hint';
+  const BLANK_ERROR_ID = 'ui-plugin-query-builder.marc.validation.blank';
+
+  // A controlled input, as in a real row: what is typed comes back through `value`.
+  const TypedValue = ({ operator }) => {
+    const [value, setValue] = useState('');
+
+    return (
+      <Intl>
+        <RootContext.Provider value={{ getDataOptionsWithFetching: noop }}>
+          <QueryClientProvider client={queryClient}>
+            <DataTypeInput
+              fieldName="marc_008_p01_02"
+              dataType={DATA_TYPES.StringType}
+              operator={operator}
+              value={value}
+              onChange={setValue}
+              getParamsSource={noop}
+            />
+          </QueryClientProvider>
+        </RootContext.Provider>
+      </Intl>
+    );
+  };
+
+  const typeInto = (operator, text) => {
+    render(<TypedValue operator={operator} />);
+
+    const input = screen.getByTestId('data-input-text-stringType');
+
+    userEvent.type(input, text);
+
+    return input;
+  };
+
+  afterEach(cleanup);
+
+  it.each([
+    [OPERATORS.EQUAL, 'S'],
+    [OPERATORS.NOT_EQUAL, 'S'],
+    [OPERATORS.IN, 'ab,'],
+    [OPERATORS.NOT_IN, 'ab,c'],
+  ])('keeps the reminder, with no error, while a %s value is being typed', (operator, text) => {
+    const input = typeInto(operator, text);
+
+    expect(input).not.toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('alert')).toBeEmptyDOMElement();
+    expect(screen.getByText(HINT_ID)).toBeInTheDocument();
+  });
+
+  it('flags a short value once the user leaves the box', () => {
+    const input = typeInto(OPERATORS.EQUAL, 'S');
+
+    userEvent.tab();
+
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('alert')).toHaveTextContent(HINT_ID);
+  });
+
+  it('goes quiet again while the user is back in the box, even if the value is still short', () => {
+    const input = typeInto(OPERATORS.IN, 'ab,');
+
+    userEvent.tab();
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+
+    userEvent.type(input, 'c');
+
+    expect(input).not.toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('flags a # straight away, since typing more cannot fix it', () => {
+    typeInto(OPERATORS.EQUAL, '#');
+
+    expect(screen.getByRole('alert')).toHaveTextContent(BLANK_ERROR_ID);
   });
 });

@@ -153,6 +153,49 @@ describe('applyMarcFieldChange', () => {
     expect(result[COLUMN_KEYS.VALUE].current).toBe('');
   });
 
+  it.each([
+    ['between positions', 'marc_008_p06', 'marc_007_p06', OPERATORS.EQUAL],
+    ['between whole control fields', 'marc_008', 'marc_007', OPERATORS.CONTAINS],
+    ['between data fields', 'marc_245_a', 'marc_246_a', OPERATORS.EQUAL],
+    ['to the Leader', 'marc_008_p06', 'marc_ldr_p06', OPERATORS.EQUAL],
+  ])('resets the Operator on a Tag change %s, even when the new field offers it', (_case, from, to, operator) => {
+    const item = {
+      [COLUMN_KEYS.FIELD]: { current: from, isMarc: true, dataType: MARC_VALUE_DATA_TYPE },
+      [COLUMN_KEYS.OPERATOR]: { options: [], current: operator },
+      [COLUMN_KEYS.VALUE]: { current: 'a' },
+    };
+
+    const result = applyMarcFieldChange({ item, name: to, intl: marcIntl });
+
+    expect(result[COLUMN_KEYS.OPERATOR].current).toBe('');
+    expect(result[COLUMN_KEYS.VALUE].current).toBe('');
+  });
+
+  it('resets the Operator when the new Tag arrives after the blank names of a half-typed one', () => {
+    const item = {
+      [COLUMN_KEYS.FIELD]: { current: 'marc_008_p06', isMarc: true, dataType: MARC_VALUE_DATA_TYPE },
+      [COLUMN_KEYS.OPERATOR]: { options: [], current: OPERATORS.EQUAL },
+      [COLUMN_KEYS.VALUE]: { current: 'a' },
+    };
+
+    const halfTyped = applyMarcFieldChange({ item, name: '', intl: marcIntl });
+    const result = applyMarcFieldChange({ item: halfTyped, name: 'marc_007', intl: marcIntl });
+
+    expect(result[COLUMN_KEYS.OPERATOR].current).toBe('');
+  });
+
+  it('keeps the Operator when only the subfield changes on the same Tag', () => {
+    const item = {
+      [COLUMN_KEYS.FIELD]: { current: 'marc_245', isMarc: true, dataType: MARC_VALUE_DATA_TYPE },
+      [COLUMN_KEYS.OPERATOR]: { options: [], current: OPERATORS.EQUAL },
+      [COLUMN_KEYS.VALUE]: { current: 'a' },
+    };
+
+    const result = applyMarcFieldChange({ item, name: 'marc_245_a', intl: marcIntl });
+
+    expect(result[COLUMN_KEYS.OPERATOR].current).toBe(OPERATORS.EQUAL);
+  });
+
   it('resets both Operator and Value when narrowing to a single position invalidates the current operator', () => {
     const item = {
       [COLUMN_KEYS.FIELD]: { current: 'marc_008_p06_08', isMarc: true, dataType: MARC_VALUE_DATA_TYPE },
@@ -353,12 +396,11 @@ describe('RepeatableFields MARC wiring', () => {
     expect(screen.queryByTestId('input-value-0')).not.toBeInTheDocument();
     expect(screen.queryByText('ui-plugin-query-builder.columns.value')).not.toBeInTheDocument();
 
-    // Completing the new field brings both back: the operator is kept, the old field's value is not.
+    // Completing the new field brings the Operator back, unset: a new Tag carries nothing over.
     userEvent.type(screen.getByTestId('marc-position-from-0'), '06');
 
-    expect(screen.getByTestId('operator-option-0').value).toBe(OPERATORS.EQUAL);
-    expect(screen.getByTestId('input-value-0').value).toBe('');
-    expect(screen.getByText('ui-plugin-query-builder.columns.value')).toBeInTheDocument();
+    expect(screen.getByTestId('operator-option-0').value).toBe('');
+    expect(screen.queryByTestId('input-value-0')).not.toBeInTheDocument();
   });
 });
 

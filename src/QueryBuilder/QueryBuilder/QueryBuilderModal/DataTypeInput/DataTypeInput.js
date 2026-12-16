@@ -1,4 +1,5 @@
 import classNames from 'classnames';
+import { useState } from 'react';
 import {
   Datepicker,
   MultiSelection,
@@ -122,8 +123,11 @@ export const DataTypeInput = ({
   const hasSourceOrValues = hasValueOptions({ values: availableValues, source, valueSourceApi });
 
   const { tenantTimezone: timezone } = useTenantTimezone();
+  const [isTypingMarcValue, setIsTypingMarcValue] = useState(false);
 
-  const textControl = ({ dataTestId, type = 'text', value: inputValue, textClass, error, marginBottom0 }) => {
+  const textControl = ({
+    dataTestId, type = 'text', value: inputValue, textClass, error, marginBottom0, onTyping, onBlur,
+  }) => {
     const onKeyDown = (event) => {
       // prevent typing e, +, - in number type
       if (type === 'number' && (event.keyCode === 69 || event.keyCode === 187 || event.keyCode === 189)) {
@@ -134,7 +138,11 @@ export const DataTypeInput = ({
     return (
       <TextField
         data-testid={dataTestId}
-        onChange={(e) => onChange(e.target.value, index, COLUMN_KEYS.VALUE)}
+        onChange={(e) => {
+          onTyping?.();
+          onChange(e.target.value, index, COLUMN_KEYS.VALUE);
+        }}
+        onBlur={onBlur}
         onKeyDown={onKeyDown}
         type={type}
         className={textClass}
@@ -245,16 +253,22 @@ export const DataTypeInput = ({
 
     if (marcValueHint) {
       const marcValueError = getMarcValueError({ fieldName, operator, value });
+      // A short value is only wrong once the user has finished with it. A length error comes back with the hint's
+      // own id; a "#" or a space is flagged at once, since typing more cannot fix it.
+      const isWaitingForBlur = isTypingMarcValue && marcValueError?.id === marcValueHint.id;
+      const shownError = isWaitingForBlur ? null : marcValueError;
 
       return (
         <div className={classNames(className, css.marcPositionValue)}>
           {textControl({
             dataTestId: `data-input-text-${testIdPostfix}`,
             value,
-            error: marcValueError && <FormattedMessage id={marcValueError.id} values={marcValueError.values} />,
+            error: shownError && <FormattedMessage id={shownError.id} values={shownError.values} />,
             marginBottom0: true,
+            onTyping: () => setIsTypingMarcValue(true),
+            onBlur: () => setIsTypingMarcValue(false),
           })}
-          {!marcValueError && (
+          {!shownError && (
             <div className={css.marcPositionHint}>
               <FormattedMessage id={marcValueHint.id} values={marcValueHint.values} />
             </div>
