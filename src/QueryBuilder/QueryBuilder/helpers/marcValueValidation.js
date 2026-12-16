@@ -12,9 +12,9 @@ import {
 // would mean a blank in some places but a literal character in others, so neither is accepted.
 const NOT_A_BLANK = /[\s#]/;
 
-const EXACT_LENGTH_OPERATORS = [OPERATORS.EQUAL, OPERATORS.NOT_EQUAL, OPERATORS.IN, OPERATORS.NOT_IN];
-const LIST_OPERATORS = [OPERATORS.IN, OPERATORS.NOT_IN];
-const PATTERN_OPERATORS = [OPERATORS.CONTAINS, OPERATORS.STARTS_WITH];
+const EXACT_LENGTH_OPERATORS = new Set([OPERATORS.EQUAL, OPERATORS.NOT_EQUAL, OPERATORS.IN, OPERATORS.NOT_IN]);
+const LIST_OPERATORS = new Set([OPERATORS.IN, OPERATORS.NOT_IN]);
+const PATTERN_OPERATORS = new Set([OPERATORS.CONTAINS, OPERATORS.STARTS_WITH]);
 
 const MESSAGE_PREFIX = 'ui-plugin-query-builder.marc';
 
@@ -37,7 +37,7 @@ const toTokens = (operator, value) => {
 
   const text = String(value);
 
-  return LIST_OPERATORS.includes(operator) ? text.split(',').map((item) => item.trim()) : [text];
+  return LIST_OPERATORS.has(operator) ? text.split(',').map((item) => item.trim()) : [text];
 };
 
 /**
@@ -49,7 +49,7 @@ export const getMarcValueHint = ({ fieldName, operator }) => {
     const values = { width: getMarcPositionWidth(fieldName), range: getMarcPositionRangeLabel(fieldName) };
 
     return {
-      id: PATTERN_OPERATORS.includes(operator) ? `${MESSAGE_PREFIX}.position.hintPattern` : `${MESSAGE_PREFIX}.position.hint`,
+      id: PATTERN_OPERATORS.has(operator) ? `${MESSAGE_PREFIX}.position.hintPattern` : `${MESSAGE_PREFIX}.position.hint`,
       values,
     };
   }
@@ -73,8 +73,8 @@ export const getMarcValueError = ({ fieldName, operator, value }) => {
   if (!isMarcPositionTarget(fieldName)) return null;
 
   const width = getMarcPositionWidth(fieldName);
-  const isExactMismatch = EXACT_LENGTH_OPERATORS.includes(operator) && tokens.some((token) => token.length !== width);
-  const isPatternMismatch = PATTERN_OPERATORS.includes(operator) && tokens.some((token) => token.length > width);
+  const isExactMismatch = EXACT_LENGTH_OPERATORS.has(operator) && tokens.some((token) => token.length !== width);
+  const isPatternMismatch = PATTERN_OPERATORS.has(operator) && tokens.some((token) => token.length > width);
 
   if (isExactMismatch || isPatternMismatch) return getMarcValueHint({ fieldName, operator });
 

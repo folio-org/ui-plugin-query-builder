@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { render, cleanup, fireEvent, waitFor, screen } from '@testing-library/react';
+import { act, render, cleanup, fireEvent, waitFor, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { noop } from 'lodash';
 import { FormattedMessage } from 'react-intl';
@@ -878,6 +878,10 @@ describe('DataTypeInput MARC length errors wait for the value to be finished', (
     return input;
   };
 
+  // user-event and Testing Library can resolve different copies of @testing-library/dom, and then user-event's
+  // events aren't wrapped in act. Without this the re-render after the blur lands after the assertions.
+  const leaveBox = () => act(() => { userEvent.tab(); });
+
   afterEach(cleanup);
 
   it.each([
@@ -896,7 +900,7 @@ describe('DataTypeInput MARC length errors wait for the value to be finished', (
   it('flags a short value once the user leaves the box', () => {
     const input = typeInto(OPERATORS.EQUAL, 'S');
 
-    userEvent.tab();
+    leaveBox();
 
     expect(input).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByRole('alert')).toHaveTextContent(HINT_ID);
@@ -905,7 +909,7 @@ describe('DataTypeInput MARC length errors wait for the value to be finished', (
   it('goes quiet again while the user is back in the box, even if the value is still short', () => {
     const input = typeInto(OPERATORS.IN, 'ab,');
 
-    userEvent.tab();
+    leaveBox();
     expect(input).toHaveAttribute('aria-invalid', 'true');
 
     userEvent.type(input, 'c');

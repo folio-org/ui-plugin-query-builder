@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { act, render, screen, fireEvent, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Intl from '../../../../../test/jest/__mock__/intlProvider.mock';
 import { RootContext } from '../../../../context/RootContext';
@@ -390,7 +390,7 @@ describe('RepeatableFields MARC wiring', () => {
     // Switching to the Leader clears Start/End on leaving the Tag box, so the field is incomplete again.
     userEvent.clear(tag);
     userEvent.type(tag, 'ldr');
-    userEvent.tab();
+    act(() => { userEvent.tab(); });
 
     expect(screen.queryByTestId('operator-option-0')).not.toBeInTheDocument();
     expect(screen.queryByTestId('input-value-0')).not.toBeInTheDocument();

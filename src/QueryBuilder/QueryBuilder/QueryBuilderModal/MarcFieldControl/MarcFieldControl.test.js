@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { act, render, screen, fireEvent, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { FormattedMessage } from 'react-intl';
 import Intl from '../../../../../test/jest/__mock__/intlProvider.mock';
@@ -16,6 +16,10 @@ const setup = (props = {}) => {
 };
 
 const change = (el, value) => fireEvent.change(el, { target: { value } });
+
+// user-event and Testing Library can resolve different copies of @testing-library/dom, and then user-event's
+// events aren't wrapped in act. Without this the re-render after the blur lands after the assertions.
+const leaveBox = () => act(() => { userEvent.tab(); });
 
 const defaultProps = {
   index: 0,
@@ -445,7 +449,7 @@ describe('MarcFieldControl (Tag-box-driven position model)', () => {
     userEvent.type(screen.getByTestId('marc-position-to-0'), to);
 
     userEvent.click(tagInput);
-    userEvent.tab();
+    leaveBox();
 
     expect(screen.getByTestId('marc-position-from-0')).toHaveValue(from);
     expect(screen.getByTestId('marc-position-to-0')).toHaveValue(to);
@@ -519,7 +523,7 @@ describe('MarcFieldControl position errors wait for the entry to finish', () => 
 
     expect(screen.queryByText(RANGE_ERROR)).not.toBeInTheDocument();
 
-    userEvent.tab();
+    leaveBox();
 
     expect(screen.getByText(RANGE_ERROR)).toBeInTheDocument();
     expect(onFieldChange).toHaveBeenLastCalledWith('');
@@ -533,7 +537,7 @@ describe('MarcFieldControl position errors wait for the entry to finish', () => 
 
     expect(screen.queryByText(START_ERROR)).not.toBeInTheDocument();
 
-    userEvent.tab();
+    leaveBox();
 
     expect(screen.getByText(START_ERROR)).toBeInTheDocument();
   });
