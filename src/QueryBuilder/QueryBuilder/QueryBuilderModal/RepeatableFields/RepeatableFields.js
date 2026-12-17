@@ -35,6 +35,7 @@ import {
   MARC_DATA_TYPE,
   MARC_FIELD_SENTINEL,
   MARC_VALUE_DATA_TYPE,
+  parseMarcFieldName,
 } from '../../helpers/marcFields';
 import { retainValueOnOperatorChange } from '../../helpers/valueBuilder';
 import { getBooleanOperatorLabel } from '../../helpers/operatorLabels';
@@ -81,7 +82,11 @@ export const applyMarcFieldChange = ({ item, name, intl }) => {
   }
 
   const options = getOperatorOptions({ dataType: DATA_TYPES.MarcType, fieldName: name, intl });
-  const operatorStillValid = options.some((option) => option.value === item[COLUMN_KEYS.OPERATOR].current);
+  // A new Tag is a new field, so the Operator starts over even where the new field offers the same one.
+  const isTagChange = lastCompleteName !== ''
+    && parseMarcFieldName(name)?.tag !== parseMarcFieldName(lastCompleteName)?.tag;
+  const operatorStillValid = !isTagChange
+    && options.some((option) => option.value === item[COLUMN_KEYS.OPERATOR].current);
   const isWidthAdjustment = isSamePositionField(name, lastCompleteName);
   const shouldResetValue = name !== lastCompleteName && !isWidthAdjustment;
 

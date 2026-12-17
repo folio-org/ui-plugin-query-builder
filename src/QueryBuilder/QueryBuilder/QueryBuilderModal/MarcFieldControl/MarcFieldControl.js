@@ -27,6 +27,13 @@ const toIndicatorToken = (display) => (display === BLANK_DISPLAY ? MARC_BLANK_IN
 const toPositionDisplay = (n) => String(n).padStart(POSITION_LENGTH, '0');
 const padPosition = (value) => (/^\d$/.test(value) ? value.padStart(POSITION_LENGTH, '0') : value);
 
+const isReversedRange = ({ positionFrom, positionTo }) => (
+  positionFrom !== '' && positionTo !== '' && Number(positionTo) < Number(positionFrom)
+);
+
+// The position box being typed into, while it still has room for another digit.
+const isHalfTyped = (state, box) => box !== null && state[box].length < POSITION_LENGTH;
+
 const toDraft = (fieldName) => {
   const parsed = parseMarcFieldName(fieldName);
   const isPositionTarget = parsed?.target === MARC_TARGETS.POSITION;
@@ -44,12 +51,15 @@ const toDraft = (fieldName) => {
 const buildPositionFieldName = (sourcePrefix, { tag, positionFrom, positionTo }) => {
   if (!/^\d{1,2}$/.test(positionFrom)) return '';
 
+  // An end equal to the start is the single position.
+  const isRange = positionTo !== '' && Number(positionTo) !== Number(positionFrom);
+
   return assembleMarcFieldName({
     sourcePrefix,
     tag: isLeaderTag(tag) ? MARC_LEADER_TAG : tag,
     target: MARC_TARGETS.POSITION,
     position: Number(positionFrom),
-    endPosition: positionTo === '' ? undefined : Number(positionTo),
+    endPosition: isRange ? Number(positionTo) : undefined,
   }) ?? '';
 };
 
@@ -70,6 +80,7 @@ const getPositionErrorId = (tag, position) => {
 export const MarcFieldControl = ({ sourcePrefix, value, onFieldChange, index }) => {
   const [draft, setDraft] = useState(() => toDraft(value));
   const [tagTouched, setTagTouched] = useState(false);
+  const [typingPosition, setTypingPosition] = useState(null);
 
   const buildFieldName = (state) => {
     if (isPositionEligibleTag(state.tag)) {
@@ -87,16 +98,22 @@ export const MarcFieldControl = ({ sourcePrefix, value, onFieldChange, index }) 
     }) ?? '';
   };
 
-  const update = (patch) => {
+  const update = (patch, typedPosition = null) => {
     const next = { ...draft, ...patch };
 
     setDraft(next);
+    setTypingPosition(typedPosition);
+
+    // "0" on the way to "05" reads as a reversed range. Keep the last field name until the second digit or a blur,
+    // so the operator and value cells don't disappear in between.
+    if (typedPosition === 'positionTo' && isHalfTyped(next, typedPosition) && isReversedRange(next)) return;
+
     onFieldChange(buildFieldName(next));
   };
 
-  // Control fields (00X) have no subfields or indicators — only the tag box applies. Neither applies to the
-  // Leader either (it has no tag/subfield/indicator structure at all).
-  const showSubfieldAndIndicators = !isLeaderTag(draft.tag) && !isControlFieldTag(draft.tag);
+  // Subfield and indicator boxes belong to data fields, so they go as soon as the tag can't be one: at the first
+  // letter (the Leader is typed as "LDR", in any case) and on a control field (00X), which has neither.
+  const showSubfieldAndIndicators = /^\d*$/.test(draft.tag) && !isControlFieldTag(draft.tag);
   const showPositionBoxes = isPositionEligibleTag(draft.tag);
 
   // Flag the tag once it's full-length-but-wrong (e.g. "24a"), or once the user leaves the box holding the wrong length (e.g. "24")
@@ -104,14 +121,18 @@ export const MarcFieldControl = ({ sourcePrefix, value, onFieldChange, index }) 
     && (draft.tag.length === TAG_LENGTH || tagTouched);
   const subfieldInvalid = draft.subfield.length === SUBFIELD_LENGTH && !/^[a-z0-9]$/i.test(draft.subfield);
   const indicatorInvalid = (indicator) => indicator.length === INDICATOR_LENGTH && !/^[\\a-z0-9]$/i.test(indicator);
-  const positionRangeInvalid = draft.positionTo !== '' && draft.positionFrom !== '' && Number(draft.positionTo) <= Number(draft.positionFrom);
-  const positionStartMissing = draft.positionFrom === '' && draft.positionTo !== '';
+  // Errors about the two boxes together wait until the one being typed into is finished.
+  const isEntryFinished = !isHalfTyped(draft, typingPosition);
+  const positionRangeInvalid = isEntryFinished && isReversedRange(draft);
+  const positionStartMissing = isEntryFinished && draft.positionFrom === '' && draft.positionTo !== '';
   const positionFromErrorId = getPositionErrorId(draft.tag, draft.positionFrom)
     ?? (positionStartMissing ? 'ui-plugin-query-builder.marc.validation.positionStart' : null);
   const positionToErrorId = getPositionErrorId(draft.tag, draft.positionTo)
     ?? (positionRangeInvalid ? 'ui-plugin-query-builder.marc.validation.positionRange' : null);
   const positionFromError = positionFromErrorId && <FormattedMessage id={positionFromErrorId} />;
-  const positionToError = positionToErrorId && <FormattedMessage id={positionToErrorId} />;
+  const positionToError = positionToErrorId && (
+    <FormattedMessage id={positionToErrorId} values={{ start: padPosition(draft.positionFrom) }} />
+  );
 
   return (
     <div className={css.marcFieldControl} data-testid={`marc-field-${index}`}>
@@ -142,7 +163,7 @@ export const MarcFieldControl = ({ sourcePrefix, value, onFieldChange, index }) 
             <TextField
               label={<FormattedMessage id="ui-plugin-query-builder.marc.position.start" />}
               value={draft.positionFrom}
-              onChange={(e) => update({ positionFrom: e.target.value.trim() })}
+              onChange={(e) => update({ positionFrom: e.target.value.trim() }, 'positionFrom')}
               onBlur={() => update({ positionFrom: padPosition(draft.positionFrom) })}
               error={positionFromError}
               maxLength={POSITION_LENGTH}
@@ -156,7 +177,7 @@ export const MarcFieldControl = ({ sourcePrefix, value, onFieldChange, index }) 
             <TextField
               label={<FormattedMessage id="ui-plugin-query-builder.marc.position.end" />}
               value={draft.positionTo}
-              onChange={(e) => update({ positionTo: e.target.value.trim() })}
+              onChange={(e) => update({ positionTo: e.target.value.trim() }, 'positionTo')}
               onBlur={() => update({ positionTo: padPosition(draft.positionTo) })}
               error={positionToError}
               maxLength={POSITION_LENGTH}

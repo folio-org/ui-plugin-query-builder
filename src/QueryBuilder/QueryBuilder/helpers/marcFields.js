@@ -213,8 +213,8 @@ const formatPositionRange = (position, endPosition) => {
 };
 
 // Human-readable column/header label for a MARC field name, e.g. "MARC 245 ind1=0", "MARC 245$a",
-// "MARC 245 ind1=1 $a", "MARC 245 ind1", "MARC 008/06", "MARC ldr/00-04" — mirrors the backend's MarcFieldName label. Returns the raw name if it
-// isn't a MARC field.
+// "MARC 245 ind1=1 $a", "MARC 245 ind1", "MARC 008/06", "MARC LDR/00-04" — follows the backend's MarcFieldName label, except that the Leader
+// is written "LDR". Returns the raw name if it isn't a MARC field.
 export const getMarcColumnLabel = (name) => {
   const parsed = parseMarcFieldName(name);
 
@@ -222,11 +222,12 @@ export const getMarcColumnLabel = (name) => {
 
   const { tag, target, subfield, ind1, ind2, position, endPosition } = parsed;
 
-  // Position target: "MARC 008/06" or "MARC ldr/00-04"
+  // Position target: "MARC 008/06" or "MARC LDR/00-04"
   if (target === MARC_TARGETS.POSITION) {
     const rangeStr = formatPositionRange(position, endPosition);
 
-    return `MARC ${tag}/${rangeStr}`;
+    // Field names carry the Leader as lowercase "ldr"; people write it "LDR".
+    return `MARC ${isLeaderTag(tag) ? 'LDR' : tag}/${rangeStr}`;
   }
 
   const hasConstraint = ind1 !== null || ind2 !== null;

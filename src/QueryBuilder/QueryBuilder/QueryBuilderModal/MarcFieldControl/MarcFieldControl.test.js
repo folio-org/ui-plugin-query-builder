@@ -1,5 +1,6 @@
-import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { act, render, screen, fireEvent, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { FormattedMessage } from 'react-intl';
 import Intl from '../../../../../test/jest/__mock__/intlProvider.mock';
 import { MarcFieldControl } from './MarcFieldControl';
 
@@ -15,6 +16,10 @@ const setup = (props = {}) => {
 };
 
 const change = (el, value) => fireEvent.change(el, { target: { value } });
+
+// user-event and Testing Library can resolve different copies of @testing-library/dom, and then user-event's
+// events aren't wrapped in act. Without this the re-render after the blur lands after the assertions.
+const leaveBox = () => act(() => { userEvent.tab(); });
 
 const defaultProps = {
   index: 0,
@@ -265,6 +270,19 @@ describe('MarcFieldControl (Tag-box-driven position model)', () => {
     });
   });
 
+  it.each(['000', '001', '002', '003', '004', '005', '009'])(
+    'does not offer position boxes for control field %s, only the 006/007/008 and the Leader',
+    (tag) => {
+      const { onFieldChange } = setup();
+
+      userEvent.type(screen.getByTestId('marc-tag-0'), tag);
+
+      expect(screen.queryByTestId('marc-position-from-0')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('marc-position-to-0')).not.toBeInTheDocument();
+      expect(onFieldChange).toHaveBeenLastCalledWith(`marc_${tag}`);
+    },
+  );
+
   it('does not show position boxes, or subfield/indicator boxes, for tag 000', () => {
     render(<MarcFieldControl {...defaultProps} />);
 
@@ -309,24 +327,56 @@ describe('MarcFieldControl (Tag-box-driven position model)', () => {
     expect(onFieldChange).toHaveBeenLastCalledWith('');
   });
 
-  it('shows "Enter an end after the start" for a reversed or equal range', () => {
-    render(<MarcFieldControl {...defaultProps} />);
+  it('rejects a reversed range, naming the start the end has to come after', () => {
+    const { onFieldChange } = setup();
 
     userEvent.type(screen.getByTestId('marc-tag-0'), '008');
     userEvent.type(screen.getByTestId('marc-position-from-0'), '10');
     userEvent.type(screen.getByTestId('marc-position-to-0'), '05');
 
     expect(screen.getByText('ui-plugin-query-builder.marc.validation.positionRange')).toBeInTheDocument();
+    expect(FormattedMessage.mock.calls.map(([props]) => props)).toContainEqual(
+      expect.objectContaining({ id: 'ui-plugin-query-builder.marc.validation.positionRange', values: { start: '10' } }),
+    );
+    expect(onFieldChange).toHaveBeenLastCalledWith('');
   });
 
-  it('shows "Enter an end after the start" for an equal-width range too, not just a reversed one', () => {
+  it('names a single-digit start with its leading zero', () => {
     render(<MarcFieldControl {...defaultProps} />);
 
     userEvent.type(screen.getByTestId('marc-tag-0'), '008');
-    userEvent.type(screen.getByTestId('marc-position-from-0'), '06');
-    userEvent.type(screen.getByTestId('marc-position-to-0'), '06'); // equal, not reversed
+    userEvent.type(screen.getByTestId('marc-position-from-0'), '8');
+    userEvent.type(screen.getByTestId('marc-position-to-0'), '05');
 
-    expect(screen.getByText('ui-plugin-query-builder.marc.validation.positionRange')).toBeInTheDocument();
+    expect(FormattedMessage.mock.calls.map(([props]) => props)).toContainEqual(
+      expect.objectContaining({ id: 'ui-plugin-query-builder.marc.validation.positionRange', values: { start: '08' } }),
+    );
+  });
+
+  it.each([
+    ['008', '06', 'marc_008_p06'],
+    ['ldr', '05', 'marc_ldr_p05'],
+  ])('treats an end equal to the start as the single position (%s %s)', (tag, position, fieldName) => {
+    const { onFieldChange } = setup();
+
+    userEvent.type(screen.getByTestId('marc-tag-0'), tag);
+    userEvent.type(screen.getByTestId('marc-position-from-0'), position);
+    userEvent.type(screen.getByTestId('marc-position-to-0'), position);
+
+    expect(screen.queryByText('ui-plugin-query-builder.marc.validation.positionRange')).not.toBeInTheDocument();
+    expect(screen.getByTestId('marc-position-to-0')).not.toHaveAttribute('aria-invalid', 'true');
+    expect(onFieldChange).toHaveBeenLastCalledWith(fieldName);
+  });
+
+  it('still builds the range once the end moves past the start', () => {
+    const { onFieldChange } = setup();
+
+    userEvent.type(screen.getByTestId('marc-tag-0'), '008');
+    userEvent.type(screen.getByTestId('marc-position-from-0'), '06');
+    userEvent.type(screen.getByTestId('marc-position-to-0'), '06');
+    userEvent.type(screen.getByTestId('marc-position-to-0'), '{backspace}8');
+
+    expect(onFieldChange).toHaveBeenLastCalledWith('marc_008_p06_08');
   });
 
   it('flags a non-digit position value immediately, without waiting for blur', () => {
@@ -399,7 +449,7 @@ describe('MarcFieldControl (Tag-box-driven position model)', () => {
     userEvent.type(screen.getByTestId('marc-position-to-0'), to);
 
     userEvent.click(tagInput);
-    userEvent.tab();
+    leaveBox();
 
     expect(screen.getByTestId('marc-position-from-0')).toHaveValue(from);
     expect(screen.getByTestId('marc-position-to-0')).toHaveValue(to);
@@ -437,5 +487,95 @@ describe('MarcFieldControl (Tag-box-driven position model)', () => {
     // Confirms buildFieldName (not just toDraft's initial parse) also carries the prefix through.
     userEvent.type(screen.getByTestId('marc-position-to-0'), '08');
     expect(onFieldChange).toHaveBeenLastCalledWith('marc_bib.marc_ldr_p06_08');
+  });
+});
+
+describe('MarcFieldControl position errors wait for the entry to finish', () => {
+  const RANGE_ERROR = 'ui-plugin-query-builder.marc.validation.positionRange';
+  const START_ERROR = 'ui-plugin-query-builder.marc.validation.positionStart';
+
+  it('stays quiet, and keeps the field, while the end is only half typed', () => {
+    const { onFieldChange } = setup();
+
+    userEvent.type(screen.getByTestId('marc-tag-0'), '008');
+    userEvent.type(screen.getByTestId('marc-position-from-0'), '01');
+    onFieldChange.mockClear();
+
+    userEvent.type(screen.getByTestId('marc-position-to-0'), '0');
+
+    expect(screen.queryByText(RANGE_ERROR)).not.toBeInTheDocument();
+    expect(screen.getByTestId('marc-position-to-0')).not.toHaveAttribute('aria-invalid', 'true');
+    // Reporting '' here would collapse the operator and value cells until the second digit arrives.
+    expect(onFieldChange).not.toHaveBeenCalledWith('');
+
+    userEvent.type(screen.getByTestId('marc-position-to-0'), '5');
+
+    expect(onFieldChange).toHaveBeenLastCalledWith('marc_008_p01_05');
+    expect(screen.queryByText(RANGE_ERROR)).not.toBeInTheDocument();
+  });
+
+  it('flags a single-digit reversed end once the user leaves the box', () => {
+    const { onFieldChange } = setup();
+
+    userEvent.type(screen.getByTestId('marc-tag-0'), '008');
+    userEvent.type(screen.getByTestId('marc-position-from-0'), '10');
+    userEvent.type(screen.getByTestId('marc-position-to-0'), '5');
+
+    expect(screen.queryByText(RANGE_ERROR)).not.toBeInTheDocument();
+
+    leaveBox();
+
+    expect(screen.getByText(RANGE_ERROR)).toBeInTheDocument();
+    expect(onFieldChange).toHaveBeenLastCalledWith('');
+  });
+
+  it('asks for the missing start only once the end is finished', () => {
+    setup();
+
+    userEvent.type(screen.getByTestId('marc-tag-0'), '008');
+    userEvent.type(screen.getByTestId('marc-position-to-0'), '0');
+
+    expect(screen.queryByText(START_ERROR)).not.toBeInTheDocument();
+
+    leaveBox();
+
+    expect(screen.getByText(START_ERROR)).toBeInTheDocument();
+  });
+});
+
+describe('MarcFieldControl indicator and subfield boxes', () => {
+  const BOXES = ['marc-ind1-0', 'marc-ind2-0', 'marc-subfield-0'];
+  const expectNoBoxes = () => BOXES.forEach((testId) => expect(screen.queryByTestId(testId)).not.toBeInTheDocument());
+
+  // userEvent.type never leaves the box, so nothing here depends on a blur.
+  it.each(['ldr', 'LdR', 'LDR'])('are gone from the first letter while %s is typed', (leader) => {
+    setup();
+    let typed = '';
+
+    [...leader].forEach((letter) => {
+      userEvent.type(screen.getByTestId('marc-tag-0'), letter);
+      typed += letter;
+
+      expect(screen.getByTestId('marc-tag-0')).toHaveValue(typed);
+      expectNoBoxes();
+    });
+
+    expect(screen.getByTestId('marc-position-from-0')).toBeInTheDocument();
+  });
+
+  it('are hidden for a tag that can no longer be a data tag', () => {
+    const { getByTestId } = setup();
+
+    change(getByTestId('marc-tag-0'), '24a');
+
+    expectNoBoxes();
+  });
+
+  it.each(['', '2', '24', '245'])('stay while the tag reads "%s" and can still be a data tag', (tag) => {
+    const { getByTestId } = setup();
+
+    change(getByTestId('marc-tag-0'), tag);
+
+    BOXES.forEach((testId) => expect(getByTestId(testId)).toBeInTheDocument());
   });
 });
