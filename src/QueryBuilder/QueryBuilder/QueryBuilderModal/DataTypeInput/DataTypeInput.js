@@ -253,9 +253,8 @@ export const DataTypeInput = ({
 
     if (marcValueHint) {
       const marcValueError = getMarcValueError({ fieldName, operator, value });
-      // A short value is only wrong once the user has finished with it. A length error comes back with the hint's
-      // own id; a "#" or a space is flagged at once, since typing more cannot fix it.
-      const isWaitingForBlur = isTypingMarcValue && marcValueError?.id === marcValueHint.id;
+      // A short value is only wrong once the user has finished with it; a "#" or a space cannot be fixed by typing on.
+      const isWaitingForBlur = isTypingMarcValue && !marcValueError?.isImmediate;
       const shownError = isWaitingForBlur ? null : marcValueError;
 
       return (

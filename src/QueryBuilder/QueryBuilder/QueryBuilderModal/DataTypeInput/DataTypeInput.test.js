@@ -490,7 +490,6 @@ describe('DataTypeInput MARC position controls', () => {
   const HINT_ID = 'ui-plugin-query-builder.marc.position.hint';
   const PATTERN_HINT_ID = 'ui-plugin-query-builder.marc.position.hintPattern';
   const WHOLE_HINT_ID = 'ui-plugin-query-builder.marc.blank.hint';
-  const BLANK_ERROR_ID = 'ui-plugin-query-builder.marc.validation.blank';
 
   const hintCallsFor = () => FormattedMessage.mock.calls
     .map(([props]) => props)
@@ -741,7 +740,7 @@ describe('DataTypeInput MARC position controls', () => {
   it.each([
     ['a #', 'e#g'],
     ['a space', 'e g'],
-  ])('rejects %s in a position value, saying to use \\ instead', (_label, value) => {
+  ])('rejects %s in a position value with the hint text', (_label, value) => {
     const { getByRole, getByTestId, getAllByText } = renderDataTypeInput({
       fieldName: 'marc_008_p35_37',
       dataType: DATA_TYPES.StringType,
@@ -750,10 +749,10 @@ describe('DataTypeInput MARC position controls', () => {
       onChange: jest.fn(),
     });
 
-    expect(getByRole('alert')).toHaveTextContent(BLANK_ERROR_ID);
+    expect(getByRole('alert')).toHaveTextContent(HINT_ID);
     expect(getByTestId('data-input-text-stringType')).toHaveAttribute('aria-invalid', 'true');
     // The error replaces the hint rather than stacking with it.
-    expect(getAllByText(BLANK_ERROR_ID)).toHaveLength(1);
+    expect(getAllByText(HINT_ID)).toHaveLength(1);
   });
 
   it('rejects a # in an in list even when every value is the right length', () => {
@@ -765,7 +764,7 @@ describe('DataTypeInput MARC position controls', () => {
       onChange: jest.fn(),
     });
 
-    expect(getByRole('alert')).toHaveTextContent(BLANK_ERROR_ID);
+    expect(getByRole('alert')).toHaveTextContent(HINT_ID);
   });
 
   it.each([
@@ -803,8 +802,8 @@ describe('DataTypeInput MARC position controls', () => {
     expect(queryByText(WHOLE_HINT_ID)).not.toBeInTheDocument();
   });
 
-  it('rejects a space in a whole 008 value and hides the reminder while showing the error', () => {
-    const { getByRole, getByTestId, queryByText } = renderDataTypeInput({
+  it('rejects a space in a whole 008 value, showing the reminder as the error', () => {
+    const { getByRole, getByTestId, getAllByText } = renderDataTypeInput({
       fieldName: 'marc_008',
       dataType: DATA_TYPES.StringType,
       operator: OPERATORS.CONTAINS,
@@ -812,9 +811,9 @@ describe('DataTypeInput MARC position controls', () => {
       onChange: jest.fn(),
     });
 
-    expect(getByRole('alert')).toHaveTextContent(BLANK_ERROR_ID);
+    expect(getByRole('alert')).toHaveTextContent(WHOLE_HINT_ID);
     expect(getByTestId('data-input-text-stringType')).toHaveAttribute('aria-invalid', 'true');
-    expect(queryByText(WHOLE_HINT_ID)).not.toBeInTheDocument();
+    expect(getAllByText(WHOLE_HINT_ID)).toHaveLength(1);
   });
 
   it('accepts backslash blanks of any length in a whole 008 value', () => {
@@ -844,7 +843,6 @@ describe('DataTypeInput MARC position controls', () => {
 
 describe('DataTypeInput MARC length errors wait for the value to be finished', () => {
   const HINT_ID = 'ui-plugin-query-builder.marc.position.hint';
-  const BLANK_ERROR_ID = 'ui-plugin-query-builder.marc.validation.blank';
 
   // A controlled input, as in a real row: what is typed comes back through `value`.
   const TypedValue = ({ operator }) => {
@@ -918,8 +916,9 @@ describe('DataTypeInput MARC length errors wait for the value to be finished', (
   });
 
   it('flags a # straight away, since typing more cannot fix it', () => {
-    typeInto(OPERATORS.EQUAL, '#');
+    const input = typeInto(OPERATORS.EQUAL, '#');
 
-    expect(screen.getByRole('alert')).toHaveTextContent(BLANK_ERROR_ID);
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('alert')).toHaveTextContent(HINT_ID);
   });
 });

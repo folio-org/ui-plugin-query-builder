@@ -1,9 +1,11 @@
 import { OPERATORS } from '../../../constants/operators';
 import { getMarcValueError, getMarcValueHint } from './marcValueValidation';
 
-const BLANK_ERROR = { id: 'ui-plugin-query-builder.marc.validation.blank' };
 const exactLengthError = (width, range) => ({ id: 'ui-plugin-query-builder.marc.position.hint', values: { width, range } });
 const patternLengthError = (width, range) => ({ id: 'ui-plugin-query-builder.marc.position.hintPattern', values: { width, range } });
+const WHOLE_HINT = { id: 'ui-plugin-query-builder.marc.blank.hint' };
+// A blank error reads like any other, but is shown without waiting for the user to leave the box.
+const atOnce = (hint) => ({ ...hint, isImmediate: true });
 
 describe('getMarcValueError', () => {
   describe('which fields are checked', () => {
@@ -20,19 +22,19 @@ describe('getMarcValueError', () => {
     });
 
     it.each([
-      ['a Leader position', 'marc_ldr_p06'],
-      ['a 006 position', 'marc_006_p00'],
-      ['a 007 range', 'marc_007_p00_01'],
-      ['a 008 position', 'marc_008_p06'],
-      ['a whole 006', 'marc_006'],
-      ['a whole 007', 'marc_007'],
-      ['a whole 008', 'marc_008'],
-    ])('rejects # in %s', (_label, fieldName) => {
-      expect(getMarcValueError({ fieldName, operator: OPERATORS.CONTAINS, value: '#' })).toEqual(BLANK_ERROR);
+      ['a Leader position', 'marc_ldr_p06', OPERATORS.EQUAL, exactLengthError(1, '06')],
+      ['a 006 position', 'marc_006_p00', OPERATORS.EQUAL, exactLengthError(1, '00')],
+      ['a 007 range', 'marc_007_p00_01', OPERATORS.CONTAINS, patternLengthError(2, '00-01')],
+      ['a 008 position', 'marc_008_p06', OPERATORS.IN, exactLengthError(1, '06')],
+      ['a whole 006', 'marc_006', OPERATORS.CONTAINS, WHOLE_HINT],
+      ['a whole 007', 'marc_007', OPERATORS.EQUAL, WHOLE_HINT],
+      ['a whole 008', 'marc_008', OPERATORS.STARTS_WITH, WHOLE_HINT],
+    ])('rejects # in %s with its hint text', (_label, fieldName, operator, hint) => {
+      expect(getMarcValueError({ fieldName, operator, value: '#' })).toEqual(atOnce(hint));
     });
 
     it('applies the same rule through a composite source prefix', () => {
-      expect(getMarcValueError({ fieldName: 'marc_bib.marc_008', operator: OPERATORS.CONTAINS, value: '1985#' })).toEqual(BLANK_ERROR);
+      expect(getMarcValueError({ fieldName: 'marc_bib.marc_008', operator: OPERATORS.CONTAINS, value: '1985#' })).toEqual(atOnce(WHOLE_HINT));
     });
   });
 
@@ -44,7 +46,7 @@ describe('getMarcValueError', () => {
       ['a trailing space', 'eg '],
       ['a tab', 'e\tg'],
     ])('rejects %s in a whole 008 value', (_label, value) => {
-      expect(getMarcValueError({ fieldName: 'marc_008', operator: OPERATORS.CONTAINS, value })).toEqual(BLANK_ERROR);
+      expect(getMarcValueError({ fieldName: 'marc_008', operator: OPERATORS.CONTAINS, value })).toEqual(atOnce(WHOLE_HINT));
     });
 
     it('accepts \\ for a blank', () => {
@@ -52,15 +54,15 @@ describe('getMarcValueError', () => {
       expect(getMarcValueError({ fieldName: 'marc_008_p35_37', operator: OPERATORS.EQUAL, value: 'e\\g' })).toBeNull();
     });
 
-    it('puts the blank error before the length error when a value has both problems', () => {
-      expect(getMarcValueError({ fieldName: 'marc_008_p35_37', operator: OPERATORS.EQUAL, value: '# ' })).toEqual(BLANK_ERROR);
+    it('flags a value with both a blank and a length problem at once', () => {
+      expect(getMarcValueError({ fieldName: 'marc_008_p35_37', operator: OPERATORS.EQUAL, value: '# ' })).toEqual(atOnce(exactLengthError(3, '35-37')));
     });
 
     it('rejects a # or space in any one value of an in list, and ignores the spaces around the commas', () => {
       const fieldName = 'marc_008_p35_37';
 
-      expect(getMarcValueError({ fieldName, operator: OPERATORS.IN, value: 'eng, e#g' })).toEqual(BLANK_ERROR);
-      expect(getMarcValueError({ fieldName, operator: OPERATORS.IN, value: 'eng, e g' })).toEqual(BLANK_ERROR);
+      expect(getMarcValueError({ fieldName, operator: OPERATORS.IN, value: 'eng, e#g' })).toEqual(atOnce(exactLengthError(3, '35-37')));
+      expect(getMarcValueError({ fieldName, operator: OPERATORS.IN, value: 'eng, e g' })).toEqual(atOnce(exactLengthError(3, '35-37')));
       expect(getMarcValueError({ fieldName, operator: OPERATORS.IN, value: 'eng, e\\g' })).toBeNull();
     });
 
@@ -69,7 +71,7 @@ describe('getMarcValueError', () => {
     });
 
     it('checks every item of an in list that arrives as an array (a reopened saved query)', () => {
-      expect(getMarcValueError({ fieldName: 'marc_008_p35_37', operator: OPERATORS.IN, value: ['eng', 'e#g'] })).toEqual(BLANK_ERROR);
+      expect(getMarcValueError({ fieldName: 'marc_008_p35_37', operator: OPERATORS.IN, value: ['eng', 'e#g'] })).toEqual(atOnce(exactLengthError(3, '35-37')));
       expect(getMarcValueError({ fieldName: 'marc_008_p35_37', operator: OPERATORS.IN, value: ['eng', 'e\\g'] })).toBeNull();
     });
 

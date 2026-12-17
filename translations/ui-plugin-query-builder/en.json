@@ -102,7 +102,6 @@
   "marc.validation.indicator": "Enter a-z, 0-9, or \\ for blank",
   "marc.validation.position": "Enter a position from 00 to 99",
   "marc.validation.leaderPosition": "The leader is only stored for positions 00-22",
-  "marc.validation.blank": "Use \\ for a blank",
   "marc.validation.positionRange": "Enter an end position after {start}",
   "marc.validation.positionStart": "Enter a start position"
 }

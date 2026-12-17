@@ -29,10 +29,6 @@ describe('MARC byte-position messages (English)', () => {
     expect(text('blank.hint')).toBe('Use \\ for each blank position');
   });
 
-  it('rejects # and spaces with "Use \\ for a blank"', () => {
-    expect(text('validation.blank')).toBe('Use \\ for a blank');
-  });
-
   it('names the start in the reversed-range error', () => {
     expect(text('validation.positionRange', { start: '08' })).toBe('Enter an end position after 08');
   });

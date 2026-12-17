@@ -58,8 +58,8 @@ export const getMarcValueHint = ({ fieldName, operator }) => {
 };
 
 /**
- * What is wrong with the value of a Leader or 006/007/008 condition, as { id, values }, or null when it is fine
- * (or nothing has been entered yet). Any error blocks the query. Not applied to is-empty, which has no value.
+ * What is wrong with the value of a Leader or 006/007/008 condition, or null when it is fine (or nothing has been
+ * entered yet). The message is always the field's hint. Any error blocks the query. Not applied to is-empty.
  */
 export const getMarcValueError = ({ fieldName, operator, value }) => {
   if (operator === OPERATORS.EMPTY || !isBlankField(fieldName) || isEmptyValue(value)) return null;
@@ -67,7 +67,7 @@ export const getMarcValueError = ({ fieldName, operator, value }) => {
   const tokens = toTokens(operator, value);
 
   if (tokens.some((token) => NOT_A_BLANK.test(token))) {
-    return { id: `${MESSAGE_PREFIX}.validation.blank` };
+    return { ...getMarcValueHint({ fieldName, operator }), isImmediate: true };
   }
 
   if (!isMarcPositionTarget(fieldName)) return null;
